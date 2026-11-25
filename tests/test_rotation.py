@@ -1,0 +1,30 @@
+import copy
+import unittest
+from app.rotation import interval_label, new_plan, validate_plan, import_plan, export_plan, update_branch
+
+def race(day, ident='a'):
+    return dict(race_id=ident,date=day,race_name='テスト',location='東京',race_num=11,surface='芝',distance=2400,**{'class':'G1'})
+
+class RotationTests(unittest.TestCase):
+    def test_week_boundaries(self):
+        for a,b,want in [('2027-04-18','2027-05-30','中5週'),('2026-12-27','2027-01-02','連闘'),('2027-01-02','2027-01-03','同週')]:
+            self.assertEqual(interval_label(a,b),want)
+        for b in ['2027-04-18','2027-04-17']:
+            with self.assertRaises(ValueError): interval_label('2027-04-18',b)
+
+    def test_edit_keeps_other_branch_and_rejects_reverse(self):
+        plan=new_plan(race('2027-04-18'))
+        changed=update_branch(plan,0,[race('2027-05-30','b')])
+        self.assertEqual(plan['branches'][0]['races'],[])
+        self.assertEqual(changed['branches'][1]['races'],[])
+        with self.assertRaises(ValueError): update_branch(plan,0,[race('2027-04-17','b')])
+
+    def test_json_roundtrip_and_invalid_shapes(self):
+        plan=new_plan(race('2027-04-18'))
+        self.assertEqual(import_plan(export_plan(plan)),plan)
+        for raw in [b'[]',b'null',b'{}',b'x'*1000001,b'{"version":NaN}']:
+            with self.assertRaises(ValueError): import_plan(raw)
+        broken=copy.deepcopy(plan); broken['branches']*=2
+        with self.assertRaises(ValueError): validate_plan(broken)
+        broken=copy.deepcopy(plan); broken['base']['distance']=True
+        with self.assertRaises(ValueError): validate_plan(broken)

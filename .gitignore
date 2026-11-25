@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+tmp/
+.superpowers/
+output/screenshots/
+.pytest_cache/
