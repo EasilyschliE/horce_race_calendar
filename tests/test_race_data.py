@@ -49,3 +49,9 @@ class RaceDataTests(unittest.TestCase):
     def test_empty_input_has_schema(self):
         self.assertIn('race_id',load_races([]).columns)
 
+    def test_displayed_aliases_are_searchable(self):
+        with tempfile.TemporaryDirectory() as root:
+            p=self.write(root,'a.csv',[sample(race_name='東京優駿')])
+            data=load_races([p])
+            self.assertEqual(len(search_races(data,dict(name='日本ダービー'))),1)
+

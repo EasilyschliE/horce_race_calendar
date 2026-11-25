@@ -1,7 +1,12 @@
 """Rotation plans contain snapshots so saved plans survive dataset updates."""
 import copy
 import json
+import re
 from datetime import date, timedelta
+try:
+    from .race_data import race_id
+except ImportError:
+    from race_data import race_id
 
 def interval_label(previous: str, following: str) -> str:
     a,b=date.fromisoformat(previous),date.fromisoformat(following)
@@ -20,13 +25,17 @@ def _race(r):
     if not isinstance(r,dict): raise ValueError('レースの形式が不正です。')
     for key in ['race_id','date','race_name','location','surface','class']:
         _text(r.get(key),key)
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',r['date']): raise ValueError('日付はYYYY-MM-DD形式にしてください。')
     try: date.fromisoformat(r['date'])
     except ValueError as exc: raise ValueError('日付が不正です。') from exc
     for key,limit in [('race_num',12),('distance',10000)]:
         value=r.get(key)
         if type(value) is not int or not 1<=value<=limit: raise ValueError(f'{key}が不正です。')
-    for key in ['gender','age_condition','weight_type','track_detail','is_obstacle','race_kind','source_file','data_type','month']:
+    if r['race_id']!=race_id(r['date'],r['location'],r['race_num']): raise ValueError('レースIDと開催日・競馬場・番号が一致しません。')
+    for key in ['gender','age_condition','weight_type','weight_detail','track_detail','is_obstacle','race_kind','source_file','data_type','month']:
         if key in r: _text(r[key],key,limit=500,empty=True)
+    if 'source_notes' in r: _text(r['source_notes'],'番組表の注記',limit=10000,empty=True)
+    if 'source_page' in r and not isinstance(r['source_page'],(str,int)): raise ValueError('出典ページが不正です。')
 
 def validate_plan(plan: dict) -> dict:
     if not isinstance(plan,dict) or type(plan.get('version')) is not int or plan['version']!=1:

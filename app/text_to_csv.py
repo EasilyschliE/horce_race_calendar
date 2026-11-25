@@ -1,6 +1,10 @@
 import re
 import pandas as pd
 import os
+import argparse
+import sys
+from pathlib import Path
+from datetime import date
 
 # 実行コマンド
 # python app/text_to_csv.py
@@ -23,6 +27,7 @@ def parse_jra_text(text):
     if not date_str:
         print("エラー: 日付が見つかりませんでした。")
         return pd.DataFrame()
+    date.fromisoformat(date_str)
 
     races = []
     # 競馬場(1回中山1日など)で分割
@@ -73,6 +78,8 @@ def parse_jra_text(text):
             elif "1勝" in condition_raw: race_class = "1勝"
             elif "未勝利" in condition_raw: race_class = "未勝利"
             elif "新馬" in condition_raw: race_class = "新馬"
+            if is_obstacle == '障害' and race_class in ['G1','G2','G3']:
+                race_class = 'J・' + race_class
 
             # レース名の抽出とクリーンアップ
             parts = re.split(r'\s{2,}', condition_raw)
@@ -81,7 +88,8 @@ def parse_jra_text(text):
             race_name = race_name.replace("（L）", "").replace("(L)", "").strip()
             
             distance = m[2].replace(",", "")
-            surface = "芝" if "芝" in m[3] else "ダート"
+            course = m[3]+m[4]
+            surface = '芝・ダート' if '芝' in course and 'ダ' in course else '芝' if '芝' in course else 'ダート'
             extra_raw = m[5].replace("\n", " ").strip()
 
             # 性別制限
@@ -111,27 +119,48 @@ def parse_jra_text(text):
 
     return pd.DataFrame(races)
 
-if __name__ == "__main__":
-    df_new = parse_jra_text(raw_text)
+def main(argv=None):
+    parser = argparse.ArgumentParser(description='貼り付けたJRAテキストをCSVに整形します。')
+    parser.add_argument('--input', type=Path, help='UTF-8テキスト。省略時は標準入力。')
+    parser.add_argument('--output', type=Path, default=Path('data/generated'))
+    args = parser.parse_args(argv)
+    text = args.input.read_text(encoding='utf-8-sig') if args.input else sys.stdin.buffer.read().decode('utf-8-sig')
+    dates = re.findall(r'\d{4}年\d{1,2}月\d{1,2}日', text)
+    if len(set(dates)) != 1:
+        parser.error('入力は1開催日ずつにしてください。年月日が必要です。')
+    df_new = parse_jra_text(text)
     
     if not df_new.empty:
         date_val = df_new['date'].iloc[0]
         year_month = date_val[:7].replace("-", "_")
-        output_path = f"data/race_data_{year_month}.csv"
+        output_path = args.output / f"race_data_{year_month}.csv"
         
-        os.makedirs("data", exist_ok=True)
+        args.output.mkdir(parents=True, exist_ok=True)
 
         if os.path.exists(output_path):
-            df_old = pd.read_csv(output_path)
-            df_combined = pd.concat([df_old, df_new], ignore_index=True)
-            df_combined = df_combined.drop_duplicates(
-                subset=["date", "location", "race_num"],
-                keep='last'
-            )
-            df_combined.to_csv(output_path, index=False, encoding='utf-8-sig')
+            df_old = pd.read_csv(output_path,keep_default_na=False)
+            keys=['date','location','race_num']
+            old_by_key={tuple(row[k] for k in keys):row for row in df_old.to_dict('records')}
+            added=[]
+            for row in df_new.to_dict('records'):
+                key=tuple(row[k] for k in keys)
+                if key in old_by_key:
+                    if any(str(old_by_key[key].get(col,''))!=str(value) for col,value in row.items()):
+                        parser.error(f'既存データと内容が異なります: {key}。元ファイルは変更しません。')
+                else:
+                    added.append(row); old_by_key[key]=row
+            df_combined = pd.concat([df_old,pd.DataFrame(added)],ignore_index=True).fillna('') if added else df_old
+            temp_path = output_path.with_suffix('.csv.tmp')
+            df_combined.to_csv(temp_path, index=False, encoding='utf-8-sig')
+            temp_path.replace(output_path)
             print(f"データを更新しました: {output_path} (合計: {len(df_combined)} 件)")
         else:
             df_new.to_csv(output_path, index=False, encoding='utf-8-sig')
             print(f"新規作成しました: {output_path} (件数: {len(df_new)} 件)")
     else:
         print("追加するデータが見つかりませんでした。")
+        return 1
+    return 0
+
+if __name__ == '__main__':
+    raise SystemExit(main())

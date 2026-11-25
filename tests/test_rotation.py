@@ -3,7 +3,7 @@ import unittest
 from app.rotation import interval_label, new_plan, validate_plan, import_plan, export_plan, update_branch
 
 def race(day, ident='a'):
-    return dict(race_id=ident,date=day,race_name='テスト',location='東京',race_num=11,surface='芝',distance=2400,**{'class':'G1'})
+    return dict(race_id=day.replace('-','')+'-05-11',date=day,race_name='テスト',location='東京',race_num=11,surface='芝',distance=2400,**{'class':'G1'})
 
 class RotationTests(unittest.TestCase):
     def test_week_boundaries(self):
@@ -28,3 +28,8 @@ class RotationTests(unittest.TestCase):
         with self.assertRaises(ValueError): validate_plan(broken)
         broken=copy.deepcopy(plan); broken['base']['distance']=True
         with self.assertRaises(ValueError): validate_plan(broken)
+
+    def test_import_rejects_false_identity_noncanonical_date_and_metadata(self):
+        for changes in [dict(race_id='20270101-05-11'),dict(date='20270418'),dict(date='2027-W15-7'),dict(source_notes={}),dict(weight_detail=[])]:
+            plan=new_plan(race('2027-04-18')); plan['base'].update(changes)
+            with self.assertRaises(ValueError): import_plan(__import__('json').dumps(plan).encode())

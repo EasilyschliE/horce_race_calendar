@@ -6,8 +6,9 @@ import pandas as pd
 LOCATIONS = ['札幌','函館','福島','新潟','東京','中山','中京','京都','阪神','小倉']
 CLASSES = ['G1','G2','G3','J・G1','J・G2','J・G3','L','OP','3勝','2勝','1勝','新馬','未勝利','その他']
 BASE_COLUMNS = ['date','location','race_num','is_obstacle','age_condition','race_name','class','track_detail','surface','distance','gender','weight_type']
-COLUMNS = BASE_COLUMNS + ['race_id','race_kind','source_file','source_page','data_type']
+COLUMNS = BASE_COLUMNS + ['race_id','race_kind','source_file','source_page','data_type','weight_detail','source_notes']
 ROOT = Path(__file__).resolve().parents[1]
+RACE_ALIASES={'東京優駿':'日本ダービー','優駿牝馬':'オークス'}
 
 def race_id(day: str, location: str, race_num: int) -> str:
     date.fromisoformat(day)
@@ -58,7 +59,9 @@ def search_races(data: pd.DataFrame, filters: dict) -> pd.DataFrame:
     mapping={'months':'month','locations':'location','surface':'surface','classes':'class','ages':'age_condition','obstacles':'is_obstacle','weights':'weight_type','tracks':'track_detail'}
     for key,col in mapping.items():
         if filters.get(key): keep &= data[col].isin(filters[key])
-    if filters.get('name'): keep &= data.race_name.str.contains(filters['name'].strip(),regex=False,case=False)
+    if filters.get('name'):
+        searchable=data.race_name.map(lambda n:n+' '+RACE_ALIASES.get(n,''))
+        keep &= searchable.str.contains(filters['name'].strip(),regex=False,case=False)
     if filters.get('female'): keep &= data.gender.eq('牝馬限定')
     if filters.get('distance'): keep &= data.distance.between(*filters['distance'])
     if filters.get('after'): keep &= data.date.gt(filters['after'])

@@ -1,0 +1,36 @@
+import unittest
+from app.presentation import race_style, render_race_card, render_rotation
+from app.rotation import new_plan, update_branch
+
+def race(**kw):
+    r=dict(date='2027-04-18',race_name='皐月賞',location='中山',race_num=11,distance=2000,surface='芝',gender='',race_kind='特別',**{'class':'G1'})
+    r.update(kw); r['race_id']=r['date'].replace('-','')+'-06-11'; return r
+
+def luminance(h):
+    parts=[int(h[i:i+2],16)/255 for i in (1,3,5)]
+    parts=[c/12.92 if c<=.04045 else ((c+.055)/1.055)**2.4 for c in parts]
+    return sum(a*b for a,b in zip(parts,[.2126,.7152,.0722]))
+
+class PresentationTests(unittest.TestCase):
+    def test_female_names_remain_legible_across_grades(self):
+        for grade in ['G1','G2','G3','J・G1','L','OP','2勝','未勝利']:
+            for kind in ['特別','一般','不明']:
+                for female in ['', '牝馬限定']:
+                    s=race_style(race(**{'class':grade,'race_kind':kind,'gender':female}))
+                    for fg in [s['text'],s['name']]:
+                        a,b=sorted([luminance(s['bg']),luminance(fg)])
+                        self.assertGreaterEqual((b+.05)/(a+.05),4.5,(grade,kind,female,s))
+
+    def test_derby_exception_does_not_match_trial(self):
+        self.assertEqual(race_style(race(race_name='東京優駿'))['bg'],'#FFFFFF')
+        self.assertNotEqual(race_style(race(race_name='皐月賞トライアル',**{'class':'G2'}))['text'],'#FFE28A')
+
+    def test_html_escaping_and_semantic_labels(self):
+        html=render_race_card(race(race_name='<script>alert(1)</script>',gender='牝馬限定',surface='ダート'))
+        self.assertNotIn('<script>',html)
+        for text in ['&lt;script&gt;','牝馬限定','ダート','G1']: self.assertIn(text,html)
+
+    def test_rotation_has_named_branches_intervals_and_missing_notice(self):
+        plan=update_branch(new_plan(race()),0,[race(race_id='b',date='2027-05-30',race_name='東京優駿')])
+        html=render_rotation(plan,known_ids={'20270418-06-11'})
+        for text in ['中5週','42日','プランA','プランB','プランC','収録データにありません']: self.assertIn(text,html)

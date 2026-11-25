@@ -1,0 +1,120 @@
+{
+  "files": [
+    {
+      "file": "chukyo1.pdf",
+      "sha256": "dc915f784814ed486485512cd93dbd1d34b559f8f3908df33224b447d2c68786",
+      "races": 72,
+      "issues": 0
+    },
+    {
+      "file": "fukushima1.pdf",
+      "sha256": "ad8635171d9c2c1d71414b197dbde1fbc27053b5850aae33e8bfd8c6e33e14fe",
+      "races": 72,
+      "issues": 0
+    },
+    {
+      "file": "hanshin1-1.pdf",
+      "sha256": "82a9349bc53e370f5fc37c964c03b2ce1c41b16ea37eb27f82d38defcd823442",
+      "races": 84,
+      "issues": 0
+    },
+    {
+      "file": "hanshin1-2.pdf",
+      "sha256": "b6ccec90e6620b7e712b815dbc6017dc4b8c778d78df579b58c562d98072b721",
+      "races": 48,
+      "issues": 0
+    },
+    {
+      "file": "hanshin2-1.pdf",
+      "sha256": "c196ac89ec1273f2fb7b2e3b104f12de087a7334c6ffc1f2c377ce8d9be81a28",
+      "races": 48,
+      "issues": 0
+    },
+    {
+      "file": "hanshin2-2.pdf",
+      "sha256": "8cf2f2fdf46e4d3e63d105ec35940627c442dba362fd7474121fb2c940c58a3f",
+      "races": 72,
+      "issues": 0
+    },
+    {
+      "file": "kokura1.pdf",
+      "sha256": "928ea5522231c165a0218965dd3ac8ca5185814cfa11c6c7e86fbeb04c1ca2f4",
+      "races": 72,
+      "issues": 0
+    },
+    {
+      "file": "kokura2.pdf",
+      "sha256": "e09c721650903b520e333a6abb253ddf875ddacafbfe81e5fbe1bb46e71cfa34",
+      "races": 72,
+      "issues": 0
+    },
+    {
+      "file": "kyoto1.pdf",
+      "sha256": "e15840300012480280e95c1701a9ce131065e1413eb8a196fadb5eaf1cfb68b0",
+      "races": 108,
+      "issues": 0
+    },
+    {
+      "file": "kyoto2.pdf",
+      "sha256": "f110fd260ed3b757da97a7b265e84218af0d77c7e51b105f6e70ea55a271dcc7",
+      "races": 72,
+      "issues": 0
+    },
+    {
+      "file": "kyoto3-1.pdf",
+      "sha256": "afc2fc7cb0fef9098c683fca44c441d7744e7ffa2ffddf3ae0c71a2403297919",
+      "races": 48,
+      "issues": 0
+    },
+    {
+      "file": "kyoto3-2.pdf",
+      "sha256": "98f62a95085e49135ab6065b7d302f2618910376a44c376eac3df2ae08cb72dc",
+      "races": 72,
+      "issues": 0
+    },
+    {
+      "file": "nakayama1.pdf",
+      "sha256": "4a766cfde256608558364b54370c7039e0dad647179df567baed4055034a4fa8",
+      "races": 108,
+      "issues": 0
+    },
+    {
+      "file": "nakayama2.pdf",
+      "sha256": "c198000503754b58269c17d95f45ffa4ee6401ec0a6c068bd242dc63860aaf67",
+      "races": 108,
+      "issues": 0
+    },
+    {
+      "file": "nakayama3.pdf",
+      "sha256": "89534213a85c2562aa1d0394c1e6bf9f9ea54de329302005e01670cb436bcb55",
+      "races": 96,
+      "issues": 0
+    },
+    {
+      "file": "niigata1.pdf",
+      "sha256": "f310aae657cc04164c38631a946d62d7df1a2b01b542f9988cdeafd1df77c8d8",
+      "races": 96,
+      "issues": 0
+    },
+    {
+      "file": "tokyo1.pdf",
+      "sha256": "237f9b0bd2a9f96a076c63877dfc478f608c38a92e4308525fedf841c52cadfa",
+      "races": 96,
+      "issues": 0
+    },
+    {
+      "file": "tokyo2-1.pdf",
+      "sha256": "621445dda8081b9a7095e295dd33d26f4595c10762faea5cc47852430cc9d84f",
+      "races": 72,
+      "issues": 0
+    },
+    {
+      "file": "tokyo2-2.pdf",
+      "sha256": "c6145f22d02c51b5ce164717260b04f90712303fcce815136dcb881bef5681ff",
+      "races": 72,
+      "issues": 0
+    }
+  ],
+  "total": 1488,
+  "issues": []
+}
