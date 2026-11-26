@@ -5,6 +5,50 @@ from streamlit.testing.v1 import AppTest
 APP=Path(__file__).resolve().parents[1]/'app'/'app.py'
 
 class AppTests(unittest.TestCase):
+    def test_import_replaces_existing_plan_before_widgets_render(self):
+        from io import BytesIO
+        from app.rotation import new_plan,export_plan
+        from app.race_data import load_races,input_paths
+        data=load_races(input_paths())
+        races=data[data.date.str.startswith('2027')]
+        original=new_plan(races[races.race_name.eq('皐月賞')].iloc[0].to_dict())
+        replacement=new_plan(races[races.race_name.eq('東京優駿')].iloc[0].to_dict())
+        at=AppTest.from_file(APP,default_timeout=20)
+        at.session_state['navigation']='ローテーション'
+        at.session_state['plan']=original
+        at.session_state['active_branch']=2
+        with patch('streamlit.file_uploader',return_value=BytesIO(export_plan(replacement))):
+            at.run()
+            next(b for b in at.button if b.label=='読み込んで置き換える').click().run()
+        self.assertEqual(len(at.exception),0)
+        self.assertEqual(at.session_state['plan'],replacement)
+        self.assertEqual(at.session_state['active_branch'],0)
+        at.button(key='undo_plan').click().run()
+        self.assertEqual(at.session_state['plan'],original)
+
+    def test_numeric_distance_is_always_applied(self):
+        from app.race_data import load_races,input_paths
+        at=AppTest.from_file(APP,default_timeout=20).run()
+        at.number_input(key='filter_min').set_value(2400)
+        at.number_input(key='filter_max').set_value(2400)
+        at.button(key='FormSubmitter:race_search-検索する').click().run()
+        self.assertEqual(tuple(at.session_state['applied_filters']['distance']),(2400,2400))
+        found=load_races(input_paths()).set_index('race_id').loc[at.session_state['result_ids']]
+        self.assertTrue(found.distance.eq(2400).all())
+
+    def test_plan_edit_can_be_undone(self):
+        at=AppTest.from_file(APP,default_timeout=20).run()
+        at.text_input(key='filter_name').set_value('皐月賞')
+        at.button(key='FormSubmitter:race_search-検索する').click().run()
+        next(b for b in at.button if b.label=='基準レースに設定').click().run()
+        at.text_input(key='candidate_name').set_value('日本ダービー')
+        at.button(key='FormSubmitter:candidate_search-次走候補を検索').click().run()
+        next(b for b in at.button if b.label=='この案に追加').click().run()
+        self.assertEqual(len(at.session_state['plan']['branches'][0]['races']),1)
+        at.button(key='undo_plan').click().run()
+        self.assertEqual(at.session_state['plan']['branches'][0]['races'],[])
+        self.assertEqual(len(at.exception),0)
+
     def test_search_is_explicit_and_keeps_results_until_resubmitted(self):
         at=AppTest.from_file(APP,default_timeout=20).run()
         self.assertEqual(len(at.exception),0)
@@ -45,12 +89,13 @@ class AppTests(unittest.TestCase):
         at.radio(key='active_branch').set_value(1).run()
         next(b for b in at.button if b.label=='選択中の案に複製する').click().run()
         self.assertEqual(len(at.session_state['plan']['branches'][1]['races']),1)
-        edit=next(s for s in at.selectbox if s.label=='追加・変更する位置')
+        edit=next(s for s in at.selectbox if s.label=='編集するレース')
         edit.set_value(0).run()
         at.text_input(key='candidate_name').set_value('NHK')
         at.button(key='FormSubmitter:candidate_search-次走候補を検索').click().run()
         next(b for b in at.button if b.label=='このレースに変更').click().run()
         self.assertEqual(at.session_state['plan']['branches'][1]['races'][0]['race_name'],'NHKマイルカップ')
+        next(s for s in at.selectbox if s.label=='編集するレース').set_value(0).run()
         at.button(key='delete_1_0').click().run()
         self.assertEqual(at.session_state['plan']['branches'][1]['races'],[])
         self.assertEqual(len(at.session_state['plan']['branches'][0]['races']),1)

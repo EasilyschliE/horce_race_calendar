@@ -9,6 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from app.race_data import load_races, input_paths, search_races, LOCATIONS, CLASSES
 from app.rotation import new_plan, update_branch, validate_plan, import_plan, export_plan, interval_label
 from app.presentation import render_race_card, render_rotation, legend_html, display_name
+from app.chart_component import rotation_chart
 
 st.set_page_config(page_title='JRA レースカレンダー',layout='wide')
 st.html('<style>'+Path(__file__).with_name('styles.css').read_text(encoding='utf-8')+'</style>')
@@ -19,7 +20,7 @@ def cached_data(signatures):
 
 for key,value in dict(navigation='レース検索',result_ids=None,applied_filters={},result_page=0,
                       plan=None,pending_base=None,candidate_ids=None,candidate_context=None,
-                      candidate_page=0,active_branch=0,revision=0).items():
+                      candidate_page=0,active_branch=0,revision=0,plan_history=[],saved_plan=None).items():
     if key not in st.session_state: st.session_state[key]=value
 try:
     paths=input_paths()
@@ -31,8 +32,36 @@ lookup={r['race_id']:r for r in data.to_dict('records')}
 def navigate(value):
     st.session_state.navigation=value
 
+def set_plan(plan):
+    checked=validate_plan(plan)
+    current=st.session_state.plan
+    if current is not None and current!=checked:
+        st.session_state.plan_history=(st.session_state.plan_history+[copy.deepcopy(current)])[-20:]
+    st.session_state.plan=checked
+
+def undo_plan():
+    st.session_state.plan=st.session_state.plan_history.pop()
+    st.session_state.active_branch=min(st.session_state.active_branch,len(st.session_state.plan['branches'])-1)
+    st.session_state.candidate_ids=None
+    st.session_state.revision+=1
+
+def mark_saved():
+    st.session_state.saved_plan=export_plan(st.session_state.plan)
+
+def choose_chart_race():
+    event=st.session_state.get('rotation_chart',{}).get('pick')
+    plan=st.session_state.plan
+    if not isinstance(event,dict) or plan is None: return
+    branch,index=event.get('branch'),event.get('index')
+    if type(branch) is not int or type(index) is not int: return
+    if not 0<=branch<len(plan['branches']): return
+    if not -1<=index<len(plan['branches'][branch]['races']): return
+    st.session_state.active_branch=branch
+    st.session_state[f'edit_{branch}_{st.session_state.revision}']=index
+    st.session_state.candidate_ids=None
+
 def replace_plan(plan):
-    st.session_state.plan=validate_plan(plan)
+    set_plan(plan)
     st.session_state.pending_base=None
     st.session_state.candidate_ids=None
     st.session_state.active_branch=0
@@ -46,28 +75,22 @@ def start_plan(race):
         navigate('ローテーション')
 
 def search_form(prefix,after=None,before=None):
-    # Streamlit removes widget values when a screen is not rendered. Keep the
-    # last submitted values separately so returning never resets applied filters.
     saved=st.session_state.get(prefix+'_submitted',{})
     with st.form('race_search' if prefix=='filter' else 'candidate_search'):
-        a,b=st.columns([2,1])
-        name=a.text_input('レース名',value=saved.get('name',''),key=f'{prefix}_name',placeholder='レース名の一部で検索')
-        years=sorted(data.date.str[:4].unique(),reverse=True)
-        default_year=after[:4] if after else years[0]
-        selected_years=b.multiselect('開催年',years,default=saved.get('years',[default_year] if default_year in years else []),key=f'{prefix}_years')
-        a,b=st.columns(2)
-        months=a.multiselect('開催月',list(range(1,13)),format_func=lambda x:f'{x}月',default=saved.get('months',[]),key=f'{prefix}_months',placeholder='すべての月')
-        locations=b.multiselect('競馬場',[v for v in LOCATIONS if v in data.location.unique()],default=saved.get('locations',[]),key=f'{prefix}_locations',placeholder='すべての競馬場')
-        a,b=st.columns(2)
-        surface=a.multiselect('馬場',sorted(data.surface.unique()),default=saved.get('surface',[]),key=f'{prefix}_surface',placeholder='芝・ダート')
-        classes=b.multiselect('クラス',[v for v in CLASSES if v in data['class'].unique()],default=saved.get('classes',[]),key=f'{prefix}_classes',placeholder='すべてのクラス')
-        presets={'指定なし':(800,5000),'短距離（〜1,400m）':(800,1400),'マイル（1,401〜1,799m）':(1401,1799),
-                 '中距離（1,800〜2,400m）':(1800,2400),'長距離（2,401m〜）':(2401,5000),'数値で指定':None}
-        a,b,c=st.columns([2,1,1])
-        preset=a.selectbox('距離区分',list(presets),index=list(presets).index(saved.get('preset','指定なし')),key=f'{prefix}_preset')
-        low=b.number_input('最短距離（m）',min_value=800,max_value=5000,value=saved.get('min',800),step=100,key=f'{prefix}_min')
-        high=c.number_input('最長距離（m）',min_value=800,max_value=5000,value=saved.get('max',5000),step=100,key=f'{prefix}_max')
-        with st.expander('年齢・性別などの詳細条件'):
+        name=st.text_input('レース名',value=saved.get('name',''),key=f'{prefix}_name',placeholder='例：日本ダービー、皐月賞')
+        with st.expander('開催・馬場・距離などで絞り込む'):
+            years=sorted(data.date.str[:4].unique(),reverse=True)
+            default_year=after[:4] if after else years[0]
+            a,b=st.columns(2)
+            selected_years=a.multiselect('開催年',years,default=saved.get('years',[default_year] if default_year in years else []),key=f'{prefix}_years')
+            months=b.multiselect('開催月',list(range(1,13)),format_func=lambda x:f'{x}月',default=saved.get('months',[]),key=f'{prefix}_months',placeholder='すべて')
+            a,b=st.columns(2)
+            locations=a.multiselect('競馬場',[v for v in LOCATIONS if v in data.location.unique()],default=saved.get('locations',[]),key=f'{prefix}_locations',placeholder='すべて')
+            surface=b.multiselect('馬場',sorted(data.surface.unique()),default=saved.get('surface',[]),key=f'{prefix}_surface',placeholder='芝・ダート')
+            classes=st.multiselect('クラス',[v for v in CLASSES if v in data['class'].unique()],default=saved.get('classes',[]),key=f'{prefix}_classes',placeholder='すべてのクラス')
+            a,b=st.columns(2)
+            low=a.number_input('最短距離（m）',min_value=800,max_value=5000,value=saved.get('min',800),step=100,key=f'{prefix}_min')
+            high=b.number_input('最長距離（m）',min_value=800,max_value=5000,value=saved.get('max',5000),step=100,key=f'{prefix}_max')
             a,b=st.columns(2)
             ages=a.multiselect('年齢条件',sorted(x for x in data.age_condition.unique() if x),default=saved.get('ages',[]),key=f'{prefix}_ages')
             obstacles=b.multiselect('レース種別',['平地','障害'],default=saved.get('obstacles',[]),key=f'{prefix}_obstacles')
@@ -75,12 +98,13 @@ def search_form(prefix,after=None,before=None):
             weights=a.multiselect('重量種別',['定量','ハンデ','別定','馬齢'],default=saved.get('weights',[]),key=f'{prefix}_weights')
             tracks=b.multiselect('コース詳細',sorted(x for x in data.track_detail.unique() if x),default=saved.get('tracks',[]),key=f'{prefix}_tracks')
             female=st.checkbox('牝馬限定のみ',value=saved.get('female',False),key=f'{prefix}_female')
+        st.caption('対象年：'+('・'.join(selected_years) if selected_years else 'すべて')+' ／ 入力した条件は検索ボタンで反映')
         submitted=st.form_submit_button('検索する' if prefix=='filter' else '次走候補を検索',type='primary',width='stretch')
     if not submitted: return None
-    distance=presets[preset] or (low,high)
-    if distance[0]>distance[1]:
+    distance=(low,high)
+    if low>high:
         st.error('最短距離は最長距離以下にしてください。'); return None
-    suffixes=['name','years','months','locations','surface','classes','preset','min','max','ages','obstacles','weights','tracks','female']
+    suffixes=['name','years','months','locations','surface','classes','min','max','ages','obstacles','weights','tracks','female']
     st.session_state[prefix+'_submitted']={key:copy.deepcopy(st.session_state[prefix+'_'+key]) for key in suffixes}
     return dict(name=name,years=selected_years,month_numbers=months,locations=locations,surface=surface,classes=classes,
                 distance=distance,ages=ages,obstacles=obstacles,weights=weights,tracks=tracks,female=female,after=after,before=before)
@@ -141,7 +165,7 @@ def result_cards(ids,mode='base',branch=0,replace_index=None):
                     if replace_index is None: races.append(race)
                     else: races[replace_index]=race
                     try:
-                        st.session_state.plan=update_branch(st.session_state.plan,branch,races)
+                        set_plan(update_branch(st.session_state.plan,branch,races))
                         st.session_state.candidate_ids=None; st.session_state.revision+=1; st.rerun()
                     except ValueError as exc: st.error(str(exc))
             show_detail(race)
@@ -158,16 +182,15 @@ def pending_base():
     c.button('変更を取り消す',on_click=lambda:st.session_state.update(pending_base=None),width='stretch')
 
 def search_screen():
-    st.html('<div class="section-intro"><h2>レースを探す</h2><p>条件を選び「検索する」を押すと結果を更新します。</p></div>')
-    with st.expander('検索条件',expanded=st.session_state.result_ids is None):
-        filters=search_form('filter')
+    st.html('<div class="section-intro"><h2>レース検索</h2></div>')
+    filters=search_form('filter')
     if filters is not None:
         st.session_state.result_ids=run_search(filters)
         st.session_state.applied_filters=filters; st.session_state.result_page=0
         st.rerun()
     ids=st.session_state.result_ids
     if ids is None:
-        st.html('<div class="empty-state"><h3>条件を指定して検索してください</h3><p>検索したレースから基準レースを選び、次走以降を3案まで比較できます。</p></div>'); return
+        st.html('<div class="empty-state"><h3>基準にするレースを検索</h3><p>検索結果からレースを選び、最大3案のローテーションを作成できます。</p></div>'); return
     ids=[i for i in ids if i in lookup]
     summary(st.session_state.applied_filters,len(ids))
     if not ids: st.info('条件に一致するレースはありません。期間やクラスを変更して再検索してください。'); return
@@ -184,23 +207,47 @@ def search_screen():
         st.button('基準レースに設定',on_click=start_plan,args=(lookup[ident],),key='table_base')
 
 def rotation_screen():
-    st.html('<div class="section-intro"><h2>ローテーション</h2><p>基準レースから次走をつなぎ、最大3案を比較します。</p></div>')
-    with st.expander('保存した計画を読み込む'):
-        uploaded=st.file_uploader('計画ファイル（JSON・1MBまで）',type=['json'])
-        st.caption('読み込むと現在の計画を置き換えます。残す場合は先に保存してください。')
-        if st.button('読み込んで置き換える',disabled=uploaded is None):
-            try: replace_plan(import_plan(uploaded.getvalue())); st.rerun()
-            except ValueError as exc: st.error(str(exc))
     plan=st.session_state.plan
     if plan is None:
+        plan_import()
         st.html('<div class="empty-state"><h3>基準レースを選択してください</h3><p>レース検索の結果から「基準レースに設定」を選びます。</p></div>')
         st.button('レース検索へ',on_click=navigate,args=('レース検索',)); return
     rev=st.session_state.revision
-    a,b=st.columns([3,1]); a.subheader(plan['name'])
-    b.download_button('計画を保存',export_plan(plan),f"rotation_{plan['base']['date']}.json",'application/json',width='stretch')
-    st.caption('保存するとJSONをダウンロードします。再接続後はファイルから読み込んでください。')
+    st.html(f'<div class="plan-heading"><h2>{escape(plan["name"])}</h2><span class="save-status">'+('保存済み' if st.session_state.saved_plan==export_plan(plan) else '未保存の変更あり')+'</span></div>')
+    with st.container(key='plan_toolbar'):
+        a,b=st.columns(2)
+        a.download_button('計画を保存',export_plan(plan),f"rotation_{plan['base']['date']}.json",'application/json',width='stretch',on_click=mark_saved)
+        b.button('元に戻す',key='undo_plan',disabled=not st.session_state.plan_history,on_click=undo_plan,width='stretch')
     active=st.radio('編集する案',range(len(plan['branches'])),format_func=lambda i:plan['branches'][i]['name'],horizontal=True,key='active_branch')
-    st.html(render_rotation(plan,active,set(lookup)))
+    rotation_chart(data={'html':render_rotation(plan,active,set(lookup))},key='rotation_chart',on_pick_change=choose_chart_race)
+    # Actions stay next to the diagram, rather than in separate management panels.
+    branch=plan['branches'][active]
+    with st.container(key='race_editor'):
+        st.html(f'<div class="editor-heading"><strong>{escape(branch["name"])}</strong><span>レースの追加・変更</span></div>')
+        edit=st.selectbox('編集するレース',[-1]+list(range(len(branch['races']))),format_func=lambda i:'＋ 最後に次走を追加' if i==-1 else f"{i+1}走目：{display_name(branch['races'][i])}",key=f'edit_{active}_{rev}')
+        if edit>=0:
+            race=branch['races'][edit]
+            st.caption(f"{race['date']} / {race['location']} / {race['surface']} {race['distance']:,}m")
+            if st.button('このレースを削除',key=f'delete_{active}_{edit}'):
+                set_plan(update_branch(plan,active,branch['races'][:edit]+branch['races'][edit+1:]))
+                st.session_state.candidate_ids=None; st.session_state.revision+=1; st.rerun()
+        if not data.empty:
+            previous=branch['races'][-1] if edit==-1 and branch['races'] else plan['base'] if edit in [-1,0] else branch['races'][edit-1]
+            following=branch['races'][edit+1] if edit>=0 and edit+1<len(branch['races']) else None
+            context=(active,edit,previous['race_id'],following['race_id'] if following else None,rev)
+            if st.session_state.candidate_context!=context:
+                st.session_state.candidate_ids=None; st.session_state.candidate_context=context; st.session_state.candidate_page=0
+            st.caption(f"{previous['date']} {display_name(previous)} より後"+(f"、{following['date']} より前" if following else '')+'を検索')
+            filters=search_form('candidate',previous['date'],following['date'] if following else None)
+            if filters is not None:
+                st.session_state.candidate_ids=run_search(filters); st.session_state.candidate_page=0; st.rerun()
+            ids=st.session_state.candidate_ids
+            if ids is not None:
+                st.write(f'次走候補: {len(ids):,}件')
+                if not ids: st.info('一致する候補がありません。検索条件と収録期間を確認してください。')
+                else: result_cards(pagination(ids,'candidate_page'),'candidate',active,None if edit==-1 else edit)
+        else:
+            st.info('検索用データがありません。保存済み計画の表示・編集・保存は利用できます。')
     with st.expander('全案を一覧で比較'):
         for item in plan['branches']:
             st.markdown('**'+escape(item['name'])+'**')
@@ -217,61 +264,45 @@ def rotation_screen():
             if st.form_submit_button('名前を更新'):
                 changed=copy.deepcopy(plan); changed['name']=title
                 for i,name in enumerate(names): changed['branches'][i]['name']=name
-                try: st.session_state.plan=validate_plan(changed); st.rerun()
+                try: set_plan(changed); st.rerun()
                 except ValueError as exc: st.error(str(exc))
         sources=[i for i in range(len(plan['branches'])) if i!=active]
         if sources:
             source=st.selectbox('複製元の案',sources,format_func=lambda i:plan['branches'][i]['name'])
             st.caption(f"複製すると「{plan['branches'][active]['name']}」のレースを置き換えます。")
             if st.button('選択中の案に複製する'):
-                st.session_state.plan=update_branch(plan,active,plan['branches'][source]['races'])
+                set_plan(update_branch(plan,active,plan['branches'][source]['races']))
                 st.session_state.candidate_ids=None; st.session_state.revision+=1; st.rerun()
         if len(plan['branches'])<3 and st.button('案を追加'):
             changed=copy.deepcopy(plan); changed['branches'].append(dict(name=f'プラン{len(plan["branches"])+1}',races=[]))
-            st.session_state.plan=validate_plan(changed); st.rerun()
-    branch=plan['branches'][active]
-    with st.expander('レース順と削除'):
-        prev=plan['base']; st.write(f"基準: {prev['date']} {display_name(prev)}")
-        for i,r in enumerate(branch['races']):
-            a,b=st.columns([4,1])
-            a.write(f"{i+1}. {r['date']} {display_name(r)}（{interval_label(prev['date'],r['date'])}）")
-            if b.button('削除',key=f'delete_{active}_{i}',width='stretch'):
-                st.session_state.plan=update_branch(plan,active,branch['races'][:i]+branch['races'][i+1:])
-                st.session_state.candidate_ids=None; st.session_state.revision+=1; st.rerun()
-            prev=r
-        if not branch['races']: st.caption('次走はまだありません。')
-    st.subheader(f"{branch['name']}の次走候補")
-    if data.empty:
-        st.info('検索用データがありません。保存済み計画の表示・編集・保存は利用できます。'); return
-    edit=st.selectbox('追加・変更する位置',[-1]+list(range(len(branch['races']))),format_func=lambda i:'最後に次走を追加' if i==-1 else f"{i+1}走目を変更: {display_name(branch['races'][i])}",key=f'edit_{active}_{rev}')
-    previous=branch['races'][-1] if edit==-1 and branch['races'] else plan['base'] if edit in [-1,0] else branch['races'][edit-1]
-    following=branch['races'][edit+1] if edit>=0 and edit+1<len(branch['races']) else None
-    context=(active,edit,previous['race_id'],following['race_id'] if following else None,rev)
-    if st.session_state.candidate_context!=context:
-        st.session_state.candidate_ids=None; st.session_state.candidate_context=context; st.session_state.candidate_page=0
-    st.caption(f"{previous['date']} {display_name(previous)} より後"+(f"、{following['date']} より前" if following else '')+'のレースを検索します。')
-    with st.expander('候補の検索条件',expanded=st.session_state.candidate_ids is None):
-        filters=search_form('candidate',previous['date'],following['date'] if following else None)
-    if filters is not None:
-        st.session_state.candidate_ids=run_search(filters); st.session_state.candidate_page=0
-        st.rerun()
-    ids=st.session_state.candidate_ids
-    if ids is not None:
-        st.write(f'次走候補: {len(ids):,}件')
-        if not ids: st.info('収録範囲内に一致する次走候補がありません。検索条件と収録期間を確認してください。')
-        else: result_cards(pagination(ids,'candidate_page'),'candidate',active,None if edit==-1 else edit)
+            set_plan(changed); st.rerun()
+    plan_import()
+
+def plan_import():
+    def load_uploaded(raw):
+        try:
+            replace_plan(import_plan(raw))
+            st.session_state.saved_plan=export_plan(st.session_state.plan)
+            st.session_state.import_error=None
+        except ValueError as exc:
+            st.session_state.import_error=str(exc)
+    with st.expander('保存した計画を読み込む'):
+        uploaded=st.file_uploader('計画ファイル（JSON・1MBまで）',type=['json'])
+        st.caption('読み込むと現在の計画を置き換えます。残す場合は先に保存してください。')
+        st.button('読み込んで置き換える',disabled=uploaded is None,on_click=load_uploaded,args=(uploaded.getvalue() if uploaded else b'',))
+        if st.session_state.get('import_error'): st.error(st.session_state.import_error)
+    st.caption('計画はJSONファイルで保存します。再接続後はファイルから復元してください。')
 
 period=f'{data.date.min()} 〜 {data.date.max()}' if not data.empty else '未収録'
-mark='<svg class="app-mark" viewBox="0 0 44 44" aria-hidden="true"><rect x="3" y="3" width="38" height="38" rx="9" fill="none" stroke="currentColor" stroke-width="3"/><path d="M12 28V16h8v12m-8-6h20m-7-6h7v12" fill="none" stroke="currentColor" stroke-width="3"/></svg>'
-st.html(f'<header class="app-heading"><div class="heading-left">{mark}<div><h1>JRA レースカレンダー</h1><p>レース検索・ローテーション作成</p></div></div><div class="data-period">収録期間<br>{period}</div></header>')
+st.html(f'<header class="app-heading"><h1>JRA レースカレンダー</h1><span class="data-period">{period} · {len(data):,}競走</span></header>')
 st.radio('画面',['レース検索','ローテーション'],horizontal=True,key='navigation',label_visibility='collapsed')
-st.html(legend_html())
 pending_base()
 if st.session_state.navigation=='レース検索':
     if data.empty: st.warning('検索用データがありません。手元のPDFまたはテキストを取り込んでください。')
     else: search_screen()
 else: rotation_screen()
-with st.expander('収録データ・配色について'):
+with st.expander('配色・収録データ'):
+    st.html(legend_html())
     st.write(f'収録期間: {period} / {len(data):,}件')
     st.dataframe(data.groupby(['month','data_type']).size().rename('件数').reset_index().rename(columns={'month':'開催月','data_type':'データ種別'}),hide_index=True,width='stretch')
     sources=data.loc[data.data_type.eq('番組予定'),'source_file'].nunique()

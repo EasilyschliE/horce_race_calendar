@@ -12,6 +12,17 @@ def luminance(h):
     return sum(a*b for a,b in zip(parts,[.2126,.7152,.0722]))
 
 class PresentationTests(unittest.TestCase):
+    def test_comparison_aligns_weeks_and_marks_active_branch(self):
+        plan=new_plan(race())
+        plan=update_branch(plan,0,[race(date='2027-05-30',race_name='東京優駿')])
+        plan=update_branch(plan,1,[race(date='2027-05-29',race_name='比較レース')])
+        html=render_rotation(plan,active=1)
+        self.assertIn('data-week="2027-05-24"',html)
+        self.assertIn('branch-row is-active',html)
+        self.assertIn('編集',html)
+        self.assertIn('data-branch="1" data-index="0"',html)
+        self.assertIn('data-index="-1"',html)
+
     def test_female_names_remain_legible_across_grades(self):
         for grade in ['G1','G2','G3','J・G1','L','OP','2勝','未勝利']:
             for kind in ['特別','一般','不明']:
