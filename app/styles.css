@@ -126,3 +126,6 @@ button:focus-visible,input:focus-visible,[tabindex="0"]:focus-visible,summary:fo
 .race-prize{font-size:12px;line-height:1.6;margin-top:4px;padding-right:32px;font-variant-numeric:tabular-nums}
 .st-key-filter_distance_presets [data-testid="stHorizontalBlock"],.st-key-candidate_distance_presets [data-testid="stHorizontalBlock"]{gap:6px;flex-wrap:wrap}
 .st-key-filter_distance_presets [data-testid="stColumn"],.st-key-candidate_distance_presets [data-testid="stColumn"]{min-width:74px!important;width:auto!important;flex:1 1 74px!important}
+
+.st-key-filter_search_actions [data-testid="stHorizontalBlock"],.st-key-candidate_search_actions [data-testid="stHorizontalBlock"]{flex-wrap:nowrap;gap:8px}
+.st-key-filter_search_actions [data-testid="stColumn"],.st-key-candidate_search_actions [data-testid="stColumn"]{min-width:0!important;width:calc(50% - 4px)!important;flex:1 1 0!important}

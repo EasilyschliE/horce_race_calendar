@@ -108,9 +108,14 @@ def search_form(prefix,after=None,before=None):
     with st.form('race_search' if prefix=='filter' else 'candidate_search'):
         name=st.text_input('レース名',value=None if prefix+'_name' in st.session_state else saved.get('name',''),key=f'{prefix}_name',placeholder='例：日本ダービー、皐月賞')
         classes=st.multiselect('クラス',[v for v in CLASSES if v in data['class'].unique()],default=None if prefix+'_classes' in st.session_state else saved.get('classes',[]),key=f'{prefix}_classes',placeholder='G1・G2・G3など（複数選択可）')
-        submitted=st.form_submit_button('検索する' if prefix=='filter' else '次走候補を検索',type='primary',width='stretch')
-        st.form_submit_button('検索条件をクリア',on_click=clear_search_filters,args=(prefix,),width='stretch')
-        with st.expander('開催・馬場・距離などで絞り込む'):
+        # Reserve the condition area above the actions, but register Search
+        # first so Enter submits the search rather than a distance preset.
+        details=st.container()
+        with st.container(key=prefix+'_search_actions'):
+            search_col,clear_col=st.columns(2)
+            submitted=search_col.form_submit_button('検索する' if prefix=='filter' else '次走候補を検索',type='primary',width='stretch')
+            clear_col.form_submit_button('検索条件をクリア',on_click=clear_search_filters,args=(prefix,),width='stretch')
+        with details.expander('開催・馬場・距離などで絞り込む'):
             years=sorted(data.date.str[:4].unique(),reverse=True)
             default_year=after[:4] if after else years[0]
             a,b=st.columns(2)
@@ -134,7 +139,7 @@ def search_form(prefix,after=None,before=None):
             weights=a.multiselect('重量種別',['定量','ハンデ','別定','馬齢'],default=None if prefix+'_weights' in st.session_state else saved.get('weights',[]),key=f'{prefix}_weights')
             tracks=b.multiselect('コース詳細',sorted(x for x in data.track_detail.unique() if x),default=None if prefix+'_tracks' in st.session_state else saved.get('tracks',[]),key=f'{prefix}_tracks')
             female=st.checkbox('牝馬限定のみ',value=None if prefix+'_female' in st.session_state else saved.get('female',False),key=f'{prefix}_female')
-        st.caption('対象年：'+('・'.join(selected_years) if selected_years else 'すべて')+' ／ 入力した条件は検索ボタンで反映')
+        details.caption('対象年：'+('・'.join(selected_years) if selected_years else 'すべて')+' ／ 入力した条件は検索ボタンで反映')
     if not submitted: return None
     if low is None or high is None:
         st.error('最短距離と最長距離を入力してください。'); return None
