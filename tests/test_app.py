@@ -5,6 +5,43 @@ from streamlit.testing.v1 import AppTest
 APP=Path(__file__).resolve().parents[1]/'app'/'app.py'
 
 class AppTests(unittest.TestCase):
+    def test_clear_removes_hidden_filters_and_results(self):
+        at=AppTest.from_file(APP,default_timeout=20).run()
+        at.text_input(key='filter_name').set_value('皐月賞')
+        at.multiselect(key='filter_months').set_value([4])
+        at.multiselect(key='filter_classes').set_value(['G1'])
+        at.multiselect(key='filter_locations').set_value(['中山'])
+        at.checkbox(key='filter_female').check()
+        at.number_input(key='filter_min').set_value(1800)
+        at.button(key='FormSubmitter:race_search-検索する').click().run()
+        next(b for b in at.button if b.label=='検索条件をクリア').click().run()
+        self.assertEqual(len(at.exception),0)
+        self.assertEqual(at.text_input(key='filter_name').value,'')
+        for suffix in ['years','months','classes','locations','surface','ages','obstacles','weights','tracks']:
+            self.assertEqual(at.multiselect(key='filter_'+suffix).value,[])
+        self.assertFalse(at.checkbox(key='filter_female').value)
+        self.assertEqual(at.number_input(key='filter_min').value,800)
+        self.assertEqual(at.number_input(key='filter_max').value,5000)
+        self.assertIsNone(at.session_state['result_ids'])
+        self.assertEqual(at.session_state['applied_filters'],{})
+
+    def test_candidate_clear_preserves_plan_and_main_search(self):
+        at=AppTest.from_file(APP,default_timeout=20).run()
+        at.text_input(key='filter_name').set_value('皐月賞')
+        at.multiselect(key='filter_classes').set_value(['G1'])
+        at.button(key='FormSubmitter:race_search-検索する').click().run()
+        original=at.session_state['result_ids'][:]
+        next(b for b in at.button if b.label=='基準レースに設定').click().run()
+        plan=at.session_state['plan']
+        next(b for b in at.button if b.label=='検索条件をクリア').click().run()
+        self.assertEqual(at.multiselect(key='candidate_classes').value,[])
+        self.assertEqual(at.session_state['plan'],plan)
+        self.assertEqual(at.session_state['result_ids'],original)
+        at.button(key='FormSubmitter:candidate_search-次走候補を検索').click().run()
+        from app.race_data import load_races,input_paths
+        found=load_races(input_paths()).set_index('race_id').loc[at.session_state['candidate_ids']]
+        self.assertTrue((found.date>plan['base']['date']).all())
+
     def test_empty_distance_reports_error_without_crashing(self):
         at=AppTest.from_file(APP,default_timeout=20).run()
         next(b for b in at.button if b.label=='中距離').click().run()
