@@ -331,7 +331,7 @@ with st.expander('配色・収録データ'):
     st.dataframe(data.groupby(['month','data_type']).size().rename('件数').reset_index().rename(columns={'month':'開催月','data_type':'データ種別'}),hide_index=True,width='stretch')
     sources=data.loc[data.data_type.eq('番組予定'),'source_file'].nunique()
     st.caption(f'番組PDF {sources}件を収録しています。収録期間内でもすべての開催を含むとは限りません。')
-    st.caption('格の配色はJRAのゼッケンに準拠。日本ダービーは白地・金の枠、他のクラシックは紫紺地・黄色の格表示です。芝・ダートと牝馬限定の色は本アプリの表示規則です。')
+    st.caption('格の配色はJRAのゼッケンに準拠。日本ダービーもG1の青地で表示し、クラシックは黄色の格表示です。芝・ダートと牝馬限定の色は本アプリの表示規則です。')
     st.caption('番組予定のため、実際の出走馬や確定した出馬表とは異なります。元PDFの注記は各レースの詳細で確認できます。')
     st.link_button('JRA公式サイト','https://www.jra.go.jp/')
 st.html('<footer class="footer-note">個人制作の非公式アプリです。開催・競走条件の変更はJRA公式情報をご確認ください。</footer>')

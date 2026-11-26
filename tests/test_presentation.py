@@ -35,8 +35,9 @@ class PresentationTests(unittest.TestCase):
                         a,b=sorted([luminance(s['bg']),luminance(fg)])
                         self.assertGreaterEqual((b+.05)/(a+.05),4.5,(grade,kind,female,s))
 
-    def test_derby_exception_does_not_match_trial(self):
-        self.assertEqual(race_style(race(race_name='東京優駿'))['bg'],'#FFFFFF')
+    def test_derby_uses_g1_blue_and_trial_keeps_g2_style(self):
+        for name in ['東京優駿','日本ダービー','東京優駿(日本ダービー)']:
+            self.assertEqual(race_style(race(race_name=name))['bg'],'#233E83')
         self.assertNotEqual(race_style(race(race_name='皐月賞トライアル',**{'class':'G2'}))['text'],'#FFE28A')
 
     def test_html_escaping_and_semantic_labels(self):

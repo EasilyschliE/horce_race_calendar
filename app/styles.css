@@ -63,16 +63,18 @@ button:focus-visible,input:focus-visible,[tabindex="0"]:focus-visible,summary:fo
 .root-label{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:7px}
 .rotation-root::after{content:"";position:absolute;left:100%;width:22px;top:54%;border-top:1px solid #93a6ab}
 .timeline{border-left:1px solid #93a6ab;flex:1;min-width:0;padding-left:12px}
-.timeline-axis,.branch-row{display:grid;grid-template-columns:90px repeat(var(--weeks),240px);gap:0 12px}
+.timeline-axis,.branch-row{display:grid;grid-template-columns:90px repeat(var(--weeks),minmax(220px,1fr));gap:0 12px}
 .week-heading{font-size:13px;font-weight:700;padding:0 12px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .week-heading small{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:2px}.axis-label{font-size:12px;color:var(--muted);padding-top:4px}
-.branch-row{padding:10px 0;align-items:center;border-bottom:1px solid #e7eded;position:relative}
+.branch-row{padding:10px 0;align-items:stretch;border-bottom:1px solid #e7eded;position:relative}
 .branch-row:last-child{border-bottom:0}
 .branch-row.is-active{background:#f0f6f2;box-shadow:inset 3px 0 var(--green)}
 .branch-title{font-size:13px;font-weight:700;color:#254e3c;padding:0 10px;overflow-wrap:anywhere}
 .branch-title small{display:block;font-size:11px;font-weight:500;color:var(--muted);margin-top:4px}
-.timeline-race{min-width:0;padding:0 7px}
-.timeline-race .race-card{min-height:147px}
+.timeline-race{min-width:0;padding:0 7px;display:flex;flex-direction:column}
+.timeline-race .race-card{min-height:147px;width:100%;flex:1;display:flex;flex-direction:column}
+.timeline-race .race-prize{margin-top:auto;padding-top:4px}
+.branch-row>.branch-title{align-self:center}
 .timeline-race .race-card h3{font-size:16px}
 .timeline-race .race-meta{font-size:11px}
 .timeline-empty{font-size:12px;color:var(--muted);min-height:60px;display:flex;align-items:center;justify-content:center;border-left:1px dashed #d9e1df}

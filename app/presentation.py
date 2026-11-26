@@ -26,9 +26,7 @@ def race_style(race: dict) -> dict:
     border=bg if key not in ['一般','不明'] else '#C3CDD5'
     if grade=='G1':
         name=canonical_name(race.get('race_name',''))
-        if name in ['東京優駿','日本ダービー','東京優駿(日本ダービー)']:
-            bg,text,border='#FFFFFF','#182C3A','#B78A29'
-        elif name in ['桜花賞','皐月賞','優駿牝馬','オークス','菊花賞']:
+        if name in ['桜花賞','皐月賞','優駿牝馬','オークス','菊花賞','東京優駿','日本ダービー','東京優駿(日本ダービー)']:
             text='#FFE28A'
     light=bg in ['#FFFFFF','#EDF1F5']
     name_color=('#AC225C' if light else '#FFBAD6') if race.get('gender')=='牝馬限定' else text
