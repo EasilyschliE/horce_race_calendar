@@ -12,6 +12,9 @@ def luminance(h):
     return sum(a*b for a,b in zip(parts,[.2126,.7152,.0722]))
 
 class PresentationTests(unittest.TestCase):
+    def test_prize_label_distinguishes_missing_and_amount(self):
+        self.assertIn('1着本賞金 20,000万円',render_race_card(race(prize_1_yen=200000000)))
+        self.assertIn('1着本賞金 未収録',render_race_card(race()))
     def test_comparison_aligns_weeks_and_marks_active_branch(self):
         plan=new_plan(race())
         plan=update_branch(plan,0,[race(date='2027-05-30',race_name='東京優駿')])

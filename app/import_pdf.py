@@ -97,10 +97,23 @@ def extract_program(path: Path) -> tuple[list[dict],list[dict]]:
             if not headers:
                 issues.append(dict(file=path.name,page=page_no,error='開催日列がありません')); continue
             first_x=min(b[0] for b,_ in headers)
+            # Footer references use the meeting's day number, including split
+            # PDFs whose first day can be 7, 8, etc. Values are in thousands of yen.
+            footer_prizes={}
+            for line in normalize(page.extract_text() or '').splitlines():
+                ref=re.search(r'\((\d+)[−-](\d+)\)',line)
+                if not ref: continue
+                amounts=re.search(r'((?:\d[\d,]*\s+){4}\d[\d,]*)\s*$',line)
+                if amounts:
+                    values=[int(v.replace(',',''))*1000 for v in amounts[1].split()]
+                    footer_prizes[(int(ref[1]),int(ref[2]))]=values
+            prize_headers={text:box for box,text in cells if text in ['一般','特別'] and box[1]<130 and box[0]>=max(b[2] for b,_ in headers)-2}
             foot=compact(page.extract_text() or '')
             default_weight='馬齢' if '負担重量を特に記載していない競走は馬齢重量' in foot else ''
             for header,day in headers:
                 x0,_,x1,top=header
+                header_text=cell_text(page,header)
+                meeting_day=re.match(r'\d+',header_text)
                 for box,text in cells:
                     if abs(box[0]-x0)>2 or abs(box[2]-x1)>2 or box[1]<top-1: continue
                     if not re.search(r'[\d,]{4,6}\([^)]*(芝|ダ)',compact(text)): continue
@@ -122,16 +135,35 @@ def extract_program(path: Path) -> tuple[list[dict],list[dict]]:
                                 min(abs(e['x0']-number_box[0]),abs(e['x0']-box[2]))<2 and e['top']-1<=mid<=e['bottom']+1 for e in page.edges)
                     try:
                         values=parse_cell(text,context,special,default_weight)
+                        amounts=footer_prizes.get((int(meeting_day[0]),num)) if meeting_day else None
+                        if amounts is None:
+                            prize_header=prize_headers.get(values['race_kind'])
+                            if prize_header:
+                                prize_cells=[t for b,t in cells if abs(b[0]-prize_header[0])<2 and abs(b[2]-prize_header[2])<2 and b[1]<=mid<b[3]]
+                                if len(prize_cells)==1 and prize_cells[0]:
+                                    raw=prize_cells[0].splitlines()
+                                    if len(raw)==5 and all(re.fullmatch(r'\d[\d,]*',v) for v in raw):
+                                        amounts=[int(v.replace(',',''))*1000 for v in raw]
+                        if amounts is None or len(amounts)!=5 or any(v<=0 for v in amounts) or amounts!=sorted(amounts,reverse=True):
+                            raise ValueError('本賞金の1〜5着を確認できません。')
+                        values.update({f'prize_{i}_yen':value for i,value in enumerate(amounts,1)})
                         records.append(dict(date=day,location=location,race_num=num,race_id=race_id(day,location,num),
                             source_file=path.name,source_page=page_no,source_bbox=json.dumps(box),source_text=text,
                             weight_source='競走欄' if any(w in text for w in ['ハンデ','定量','別定','馬齢']) else '脚注',
                             source_notes='\n'.join(foot.split('※')[1:]),data_type='番組予定',**values))
                     except ValueError as exc:
                         issues.append(dict(file=path.name,page=page_no,date=day,race_num=num,box=box,text=text,context=context,error=str(exc)))
-            for _,day in headers:
+            for header,day in headers:
                 actual=[r['race_num'] for r in records if r['date']==day and r['source_page']==page_no]
                 if sorted(actual)!=list(range(1,13)):
                     issues.append(dict(file=path.name,page=page_no,date=day,error=f'競走番号の欠落・重複: {actual}'))
+                totals=[int(t.replace(',',''))*1000 for b,t in cells
+                        if abs(b[0]-header[0])<2 and abs(b[2]-header[2])<2
+                        and b[1]>page.height*.65 and re.fullmatch(r'\d[\d,]+',t)]
+                actual_prize=sum(r[f'prize_{i}_yen'] for r in records for i in range(1,6)
+                                 if r['date']==day and r['source_page']==page_no)
+                if len(totals)!=1 or totals[0]!=actual_prize:
+                    issues.append(dict(file=path.name,page=page_no,date=day,error='本賞金の日計が原本と一致しません。'))
     if not records and not issues: issues.append(dict(file=path.name,error='番組表がありません'))
     return records,issues
 

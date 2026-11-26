@@ -5,6 +5,43 @@ from streamlit.testing.v1 import AppTest
 APP=Path(__file__).resolve().parents[1]/'app'/'app.py'
 
 class AppTests(unittest.TestCase):
+    def test_empty_distance_reports_error_without_crashing(self):
+        at=AppTest.from_file(APP,default_timeout=20).run()
+        next(b for b in at.button if b.label=='中距離').click().run()
+        at.number_input(key='filter_min').set_value(None)
+        at.button(key='FormSubmitter:race_search-検索する').click().run()
+        self.assertEqual(len(at.exception),0)
+        self.assertTrue(any('入力してください' in error.value for error in at.error))
+
+    def test_base_inherits_filters_except_race_name(self):
+        at=AppTest.from_file(APP,default_timeout=20).run()
+        at.text_input(key='filter_name').set_value('皐月賞')
+        at.multiselect(key='filter_classes').set_value(['G1','G2'])
+        at.multiselect(key='filter_months').set_value([4,5])
+        at.multiselect(key='filter_surface').set_value(['芝'])
+        at.number_input(key='filter_min').set_value(1800)
+        at.number_input(key='filter_max').set_value(2400)
+        at.button(key='FormSubmitter:race_search-検索する').click().run()
+        next(b for b in at.button if b.label=='基準レースに設定').click().run()
+        self.assertEqual(at.multiselect(key='candidate_classes').value,['G1','G2'])
+        self.assertEqual(at.multiselect(key='candidate_months').value,[4,5])
+        self.assertEqual(at.multiselect(key='candidate_surface').value,['芝'])
+        self.assertEqual(at.number_input(key='candidate_min').value,1800)
+        self.assertEqual(at.text_input(key='candidate_name').value,'')
+
+    def test_distance_preset_preserves_other_fields_without_searching(self):
+        at=AppTest.from_file(APP,default_timeout=20).run()
+        at.text_input(key='filter_name').set_value('マイル')
+        at.multiselect(key='filter_classes').set_value(['G1'])
+        next(b for b in at.button if b.label=='マイル').click().run()
+        self.assertIsNone(at.session_state['result_ids'])
+        self.assertEqual(at.text_input(key='filter_name').value,'マイル')
+        self.assertEqual(at.multiselect(key='filter_classes').value,['G1'])
+        self.assertEqual((at.number_input(key='filter_min').value,at.number_input(key='filter_max').value),(1401,1799))
+        at.number_input(key='filter_max').set_value(1800)
+        at.button(key='FormSubmitter:race_search-検索する').click().run()
+        self.assertEqual(tuple(at.session_state['applied_filters']['distance']),(1401,1800))
+
     def test_import_replaces_existing_plan_before_widgets_render(self):
         from io import BytesIO
         from app.rotation import new_plan,export_plan

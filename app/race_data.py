@@ -6,7 +6,8 @@ import pandas as pd
 LOCATIONS = ['札幌','函館','福島','新潟','東京','中山','中京','京都','阪神','小倉']
 CLASSES = ['G1','G2','G3','J・G1','J・G2','J・G3','L','OP','3勝','2勝','1勝','新馬','未勝利','その他']
 BASE_COLUMNS = ['date','location','race_num','is_obstacle','age_condition','race_name','class','track_detail','surface','distance','gender','weight_type']
-COLUMNS = BASE_COLUMNS + ['race_id','race_kind','source_file','source_page','data_type','weight_detail','source_notes']
+PRIZE_COLUMNS = [f'prize_{i}_yen' for i in range(1,6)]
+COLUMNS = PRIZE_COLUMNS + BASE_COLUMNS + ['race_id','race_kind','source_file','source_page','data_type','weight_detail','source_notes']
 ROOT = Path(__file__).resolve().parents[1]
 RACE_ALIASES={'東京優駿':'日本ダービー','優駿牝馬':'オークス'}
 
@@ -31,6 +32,13 @@ def load_races(paths: list[Path]) -> pd.DataFrame:
         if missing: raise ValueError(f'{path.name}: 必須列がありません: {sorted(missing)}')
         for col in COLUMNS:
             if col not in frame: frame[col]=''
+        for col in PRIZE_COLUMNS:
+            present=frame[col].ne('')
+            values=pd.to_numeric(frame.loc[present,col],errors='coerce')
+            if (values.isna() | (values%1!=0) | (values<0) | (values>10**10)).any():
+                raise ValueError(f'{path.name}: 本賞金が不正です。')
+            frame[col]=frame[col].astype(object)
+            frame.loc[present,col]=values.astype('int64').tolist()
         for col in ['race_num','distance']:
             numbers=pd.to_numeric(frame[col], errors='coerce')
             upper=12 if col=='race_num' else 10000

@@ -7,6 +7,15 @@ from app.import_pdf import extract_program, validate_program, parse_cell, main
 SOURCE=Path(__file__).resolve().parents[1]/'data'/'2027年度 競馬番組（春季）'
 
 class ImportTests(unittest.TestCase):
+    def test_prizes_from_general_special_and_grade_tables(self):
+        maiden=next(r for r in self.rows if r['date']=='2027-03-13' and r['race_num']==1)
+        grade=next(r for r in self.rows if r['race_name']=='高松宮記念')
+        special=next(r for r in self.rows if r['race_name']=='大寒桜賞')
+        self.assertEqual(maiden['prize_1_yen'],6100000)
+        self.assertEqual(special['prize_1_yen'],11600000)
+        self.assertEqual(grade['prize_1_yen'],170000000)
+        self.assertEqual(grade['prize_5_yen'],17000000)
+
     @classmethod
     def setUpClass(cls):
         cls.rows,cls.issues=extract_program(SOURCE/'chukyo1.pdf')

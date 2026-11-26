@@ -8,7 +8,7 @@ import streamlit as st
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from app.race_data import load_races, input_paths, search_races, LOCATIONS, CLASSES
 from app.rotation import new_plan, update_branch, validate_plan, import_plan, export_plan, interval_label
-from app.presentation import render_race_card, render_rotation, legend_html, display_name
+from app.presentation import render_race_card, render_rotation, legend_html, display_name, prize_label
 from app.chart_component import rotation_chart
 
 st.set_page_config(page_title='JRA レースカレンダー',layout='wide')
@@ -67,17 +67,34 @@ def replace_plan(plan):
     st.session_state.active_branch=0
     st.session_state.revision+=1
 
+def begin_plan(race):
+    # Copy applied search conditions once; subsequent candidate edits persist.
+    inherited=copy.deepcopy(st.session_state.get('filter_submitted',{}))
+    inherited['name']=''
+    st.session_state.candidate_submitted=inherited
+    for name,value in inherited.items():
+        st.session_state.pop('candidate_'+name,None)
+    replace_plan(new_plan(race))
+    navigate('ローテーション')
+
+def apply_distance_preset(prefix,low,high):
+    # A form submit flushes every draft field before this callback. It changes
+    # the numeric range only and never calls run_search.
+    st.session_state[prefix+'_min']=low
+    st.session_state[prefix+'_max']=high
+
 def start_plan(race):
     if st.session_state.plan is not None:
         st.session_state.pending_base=race
     else:
-        replace_plan(new_plan(race))
-        navigate('ローテーション')
+        begin_plan(race)
 
 def search_form(prefix,after=None,before=None):
     saved=st.session_state.get(prefix+'_submitted',{})
     with st.form('race_search' if prefix=='filter' else 'candidate_search'):
         name=st.text_input('レース名',value=saved.get('name',''),key=f'{prefix}_name',placeholder='例：日本ダービー、皐月賞')
+        classes=st.multiselect('クラス',[v for v in CLASSES if v in data['class'].unique()],default=saved.get('classes',[]),key=f'{prefix}_classes',placeholder='G1・G2・G3など（複数選択可）')
+        submitted=st.form_submit_button('検索する' if prefix=='filter' else '次走候補を検索',type='primary',width='stretch')
         with st.expander('開催・馬場・距離などで絞り込む'):
             years=sorted(data.date.str[:4].unique(),reverse=True)
             default_year=after[:4] if after else years[0]
@@ -87,10 +104,14 @@ def search_form(prefix,after=None,before=None):
             a,b=st.columns(2)
             locations=a.multiselect('競馬場',[v for v in LOCATIONS if v in data.location.unique()],default=saved.get('locations',[]),key=f'{prefix}_locations',placeholder='すべて')
             surface=b.multiselect('馬場',sorted(data.surface.unique()),default=saved.get('surface',[]),key=f'{prefix}_surface',placeholder='芝・ダート')
-            classes=st.multiselect('クラス',[v for v in CLASSES if v in data['class'].unique()],default=saved.get('classes',[]),key=f'{prefix}_classes',placeholder='すべてのクラス')
+            st.caption('距離プリセット：数値欄に反映します。検索は実行しません。')
+            with st.container(key=prefix+'_distance_presets'):
+                cols=st.columns(5)
+                for col,(label,limits) in zip(cols,[('短距離',(800,1400)),('マイル',(1401,1799)),('中距離',(1800,2400)),('長距離',(2401,5000)),('指定なし',(800,5000))]):
+                    col.form_submit_button(label,on_click=apply_distance_preset,args=(prefix,*limits),width='stretch')
             a,b=st.columns(2)
-            low=a.number_input('最短距離（m）',min_value=800,max_value=5000,value=saved.get('min',800),step=100,key=f'{prefix}_min')
-            high=b.number_input('最長距離（m）',min_value=800,max_value=5000,value=saved.get('max',5000),step=100,key=f'{prefix}_max')
+            low=a.number_input('最短距離（m）',min_value=800,max_value=5000,value=None if prefix+'_min' in st.session_state else saved.get('min',800),step=100,key=f'{prefix}_min')
+            high=b.number_input('最長距離（m）',min_value=800,max_value=5000,value=None if prefix+'_max' in st.session_state else saved.get('max',5000),step=100,key=f'{prefix}_max')
             a,b=st.columns(2)
             ages=a.multiselect('年齢条件',sorted(x for x in data.age_condition.unique() if x),default=saved.get('ages',[]),key=f'{prefix}_ages')
             obstacles=b.multiselect('レース種別',['平地','障害'],default=saved.get('obstacles',[]),key=f'{prefix}_obstacles')
@@ -99,8 +120,9 @@ def search_form(prefix,after=None,before=None):
             tracks=b.multiselect('コース詳細',sorted(x for x in data.track_detail.unique() if x),default=saved.get('tracks',[]),key=f'{prefix}_tracks')
             female=st.checkbox('牝馬限定のみ',value=saved.get('female',False),key=f'{prefix}_female')
         st.caption('対象年：'+('・'.join(selected_years) if selected_years else 'すべて')+' ／ 入力した条件は検索ボタンで反映')
-        submitted=st.form_submit_button('検索する' if prefix=='filter' else '次走候補を検索',type='primary',width='stretch')
     if not submitted: return None
+    if low is None or high is None:
+        st.error('最短距離と最長距離を入力してください。'); return None
     distance=(low,high)
     if low>high:
         st.error('最短距離は最長距離以下にしてください。'); return None
@@ -139,6 +161,8 @@ def pagination(ids,key):
 
 def show_detail(race):
     with st.expander('レース詳細'):
+        st.write('本賞金：'+' / '.join(f'{i}着 {prize_label(race.get(f"prize_{i}_yen"))}' for i in range(1,6)))
+        st.caption('付加賞・各種手当は含みません。')
         st.write(f"{race.get('age_condition','')} / {race.get('is_obstacle','平地')} / {race.get('weight_detail') or race.get('weight_type') or '重量未収録'}")
         source=race.get('source_file','')
         page=race.get('source_page','')
@@ -177,7 +201,7 @@ def pending_base():
     st.warning(f'「{display_name(race)}」から新しい計画を作成します。現在の計画を残す場合は先に保存してください。')
     a,b,c=st.columns(3)
     a.download_button('現在の計画を保存',export_plan(st.session_state.plan),'rotation.json','application/json',width='stretch')
-    def confirm(): replace_plan(new_plan(race)); navigate('ローテーション')
+    def confirm(): begin_plan(race)
     b.button('変更して新規計画',on_click=confirm,width='stretch')
     c.button('変更を取り消す',on_click=lambda:st.session_state.update(pending_base=None),width='stretch')
 

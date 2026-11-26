@@ -30,6 +30,6 @@ class RotationTests(unittest.TestCase):
         with self.assertRaises(ValueError): validate_plan(broken)
 
     def test_import_rejects_false_identity_noncanonical_date_and_metadata(self):
-        for changes in [dict(race_id='20270101-05-11'),dict(date='20270418'),dict(date='2027-W15-7'),dict(source_notes={}),dict(weight_detail=[])]:
+        for changes in [dict(race_id='20270101-05-11'),dict(date='20270418'),dict(date='2027-W15-7'),dict(source_notes={}),dict(weight_detail=[]),dict(prize_1_yen=-1),dict(prize_1_yen=True),dict(prize_1_yen='2000')]:
             plan=new_plan(race('2027-04-18')); plan['base'].update(changes)
             with self.assertRaises(ValueError): import_plan(__import__('json').dumps(plan).encode())

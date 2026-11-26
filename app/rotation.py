@@ -36,6 +36,9 @@ def _race(r):
         if key in r: _text(r[key],key,limit=500,empty=True)
     if 'source_notes' in r: _text(r['source_notes'],'番組表の注記',limit=10000,empty=True)
     if 'source_page' in r and not isinstance(r['source_page'],(str,int)): raise ValueError('出典ページが不正です。')
+    for key in [f'prize_{i}_yen' for i in range(1,6)]:
+        if key in r and r[key]!='' and (type(r[key]) is not int or not 0<=r[key]<=10**10):
+            raise ValueError('本賞金が不正です。')
 
 def validate_plan(plan: dict) -> dict:
     if not isinstance(plan,dict) or type(plan.get('version')) is not int or plan['version']!=1:

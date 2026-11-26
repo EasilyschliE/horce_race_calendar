@@ -38,6 +38,10 @@ def display_name(race):
     name=race.get('race_name','')
     return RACE_ALIASES.get(name,name)
 
+def prize_label(value):
+    if value is None or value=='': return '未収録'
+    return f'{value/10000:,.1f}'.removesuffix('.0')+'万円'
+
 def render_race_card(race: dict, base=False, missing=False) -> str:
     s=race_style(race); surface=race.get('surface','未確認')
     surf_class='turf' if surface=='芝' else 'dirt' if surface=='ダート' else 'mixed'
@@ -55,7 +59,8 @@ def render_race_card(race: dict, base=False, missing=False) -> str:
         f'<div class="race-heading"><span class="grade-label">{escape(race.get("class","その他"))}</span>{label}</div>'
         f'<h3>{escape(display_name(race))}</h3>'
         f'<div class="race-bottom"><span class="surface-label {surf_class}">{escape(surface)} {int(race["distance"]):,}m{(" / "+escape(detail)) if detail else ""}</span></div>'
-        f'<div class="race-conditions">{escape(sub) or "&nbsp;"}</div>{notice}</article>')
+        f'<div class="race-conditions">{escape(sub) or "&nbsp;"}</div>'
+        f'<div class="race-prize">1着本賞金 {prize_label(race.get("prize_1_yen"))}</div>{notice}</article>')
 
 def _connector(a,b):
     interval=interval_label(a['date'],b['date'])
