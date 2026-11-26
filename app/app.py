@@ -22,6 +22,9 @@ for key,value in dict(navigation='レース検索',result_ids=None,applied_filte
                       plan=None,pending_base=None,candidate_ids=None,candidate_context=None,
                       candidate_page=0,active_branch=0,revision=0,plan_history=[],saved_plan=None).items():
     if key not in st.session_state: st.session_state[key]=value
+if st.session_state.pop('clear_candidate_name_on_rerun',False):
+    st.session_state.candidate_name=''
+    st.session_state.setdefault('candidate_submitted',{})['name']=''
 try:
     paths=input_paths()
     data=cached_data(tuple((str(p),p.stat().st_mtime_ns,p.stat().st_size) for p in paths))
@@ -58,6 +61,11 @@ def choose_chart_race():
     if not -1<=index<len(plan['branches'][branch]['races']): return
     st.session_state.active_branch=branch
     st.session_state[f'edit_{branch}_{st.session_state.revision}']=index
+    st.session_state[f'edit_mode_{branch}_{st.session_state.revision}']='このレースを変更'
+    st.session_state.candidate_ids=None
+
+def reset_edit_mode(branch,revision):
+    st.session_state[f'edit_mode_{branch}_{revision}']='このレースを変更'
     st.session_state.candidate_ids=None
 
 def replace_plan(plan):
@@ -189,7 +197,7 @@ def show_detail(race):
         st.caption(f"競走区分: {race.get('race_kind','不明')} / {race.get('data_type','')} / 出典: {source}"+(f' {page}ページ' if page else ''))
         if race.get('source_notes'): st.caption('番組表の注記\n\n'+race['source_notes'])
 
-def result_cards(ids,mode='base',branch=0,replace_index=None):
+def result_cards(ids,mode='base',branch=0,replace_index=None,insert_index=None):
     current_day=None; col_index=0; cols=None
     for ident in ids:
         if ident not in lookup: continue
@@ -203,14 +211,21 @@ def result_cards(ids,mode='base',branch=0,replace_index=None):
             if mode=='base':
                 st.button('基準レースに設定',key='base_'+ident,on_click=start_plan,args=(race,),width='stretch')
             else:
-                label='このレースに変更' if replace_index is not None else 'この案に追加'
+                label='このレースに変更' if replace_index is not None else 'この位置に追加' if insert_index is not None else 'この案に追加'
                 if st.button(label,key='candidate_'+ident,width='stretch'):
                     races=copy.deepcopy(st.session_state.plan['branches'][branch]['races'])
-                    if replace_index is None: races.append(race)
-                    else: races[replace_index]=race
+                    if replace_index is not None: races[replace_index]=race
+                    elif insert_index is not None: races.insert(insert_index,race)
+                    else: races.append(race)
                     try:
                         set_plan(update_branch(st.session_state.plan,branch,races))
-                        st.session_state.candidate_ids=None; st.session_state.revision+=1; st.rerun()
+                        st.session_state.candidate_ids=None
+                        st.session_state.revision+=1
+                        selected=replace_index if replace_index is not None else insert_index if insert_index is not None else -1
+                        st.session_state[f'edit_{branch}_{st.session_state.revision}']=selected
+                        st.session_state[f'edit_mode_{branch}_{st.session_state.revision}']='このレースの後ろに追加'
+                        st.session_state.clear_candidate_name_on_rerun=True
+                        st.rerun()
                     except ValueError as exc: st.error(str(exc))
             show_detail(race)
         col_index+=1
@@ -268,28 +283,33 @@ def rotation_screen():
     branch=plan['branches'][active]
     with st.container(key='race_editor'):
         st.html(f'<div class="editor-heading"><strong>{escape(branch["name"])}</strong><span>レースの追加・変更</span></div>')
-        edit=st.selectbox('編集するレース',[-1]+list(range(len(branch['races']))),format_func=lambda i:'＋ 最後に次走を追加' if i==-1 else f"{i+1}走目：{display_name(branch['races'][i])}",key=f'edit_{active}_{rev}')
+        edit=st.selectbox('編集するレース',[-1]+list(range(len(branch['races']))),format_func=lambda i:'＋ 最後に次走を追加' if i==-1 else f"{i+1}走目：{display_name(branch['races'][i])}",key=f'edit_{active}_{rev}',on_change=reset_edit_mode,args=(active,rev))
+        insert_index=None
         if edit>=0:
             race=branch['races'][edit]
             st.caption(f"{race['date']} / {race['location']} / {race['surface']} {race['distance']:,}m")
+            action=st.radio('操作',['このレースを変更','このレースの後ろに追加'],horizontal=True,key=f'edit_mode_{active}_{rev}')
+            if action=='このレースの後ろに追加': insert_index=edit+1
             if st.button('このレースを削除',key=f'delete_{active}_{edit}'):
                 set_plan(update_branch(plan,active,branch['races'][:edit]+branch['races'][edit+1:]))
                 st.session_state.candidate_ids=None; st.session_state.revision+=1; st.rerun()
         if not data.empty:
-            previous=branch['races'][-1] if edit==-1 and branch['races'] else plan['base'] if edit in [-1,0] else branch['races'][edit-1]
+            previous=branch['races'][edit] if insert_index is not None else branch['races'][-1] if edit==-1 and branch['races'] else plan['base'] if edit in [-1,0] else branch['races'][edit-1]
             following=branch['races'][edit+1] if edit>=0 and edit+1<len(branch['races']) else None
-            context=(active,edit,previous['race_id'],following['race_id'] if following else None,rev)
+            context=(active,edit,insert_index,previous['race_id'],following['race_id'] if following else None,rev)
             if st.session_state.candidate_context!=context:
                 st.session_state.candidate_ids=None; st.session_state.candidate_context=context; st.session_state.candidate_page=0
             st.caption(f"{previous['date']} {display_name(previous)} より後"+(f"、{following['date']} より前" if following else '')+'を検索')
             filters=search_form('candidate',previous['date'],following['date'] if following else None)
             if filters is not None:
-                st.session_state.candidate_ids=run_search(filters); st.session_state.candidate_page=0; st.rerun()
+                st.session_state.candidate_ids=run_search(filters)
+                st.session_state.candidate_applied_filters=filters
+                st.session_state.candidate_page=0; st.rerun()
             ids=st.session_state.candidate_ids
             if ids is not None:
-                st.write(f'次走候補: {len(ids):,}件')
+                summary(st.session_state.get('candidate_applied_filters',{}),len(ids))
                 if not ids: st.info('一致する候補がありません。検索条件と収録期間を確認してください。')
-                else: result_cards(pagination(ids,'candidate_page'),'candidate',active,None if edit==-1 else edit)
+                else: result_cards(pagination(ids,'candidate_page'),'candidate',active,None if edit==-1 or insert_index is not None else edit,insert_index)
         else:
             st.info('検索用データがありません。保存済み計画の表示・編集・保存は利用できます。')
     with st.expander('全案を一覧で比較'):

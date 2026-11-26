@@ -5,6 +5,30 @@ from streamlit.testing.v1 import AppTest
 APP=Path(__file__).resolve().parents[1]/'app'/'app.py'
 
 class AppTests(unittest.TestCase):
+    def test_edit_middle_then_insert_after_it_keeps_date_window(self):
+        from app.race_data import load_races,input_paths
+        from app.rotation import new_plan,update_branch
+        data=load_races(input_paths()); data=data[data.date.str.startswith('2027')]
+        def find(name): return data[data.race_name.str.contains(name)].iloc[0].to_dict()
+        base=data[(data.date=='2027-01-05')&(data.location=='中山')&(data.race_num==6)].iloc[0].to_dict()
+        plan=update_branch(new_plan(base),0,[find('弥生'),find('皐月賞'),find('東京優駿')])
+        at=AppTest.from_file(APP,default_timeout=20)
+        at.session_state['plan']=plan; at.session_state['navigation']='ローテーション';at.run()
+        next(s for s in at.selectbox if s.label=='編集するレース').set_value(0).run()
+        at.text_input(key='candidate_name').set_value('共同通信杯')
+        at.button(key='FormSubmitter:candidate_search-次走候補を検索').click().run()
+        next(b for b in at.button if b.label=='このレースに変更').click().run()
+        self.assertEqual(next(s for s in at.selectbox if s.label=='編集するレース').value,0)
+        self.assertEqual(at.text_input(key='candidate_name').value,'')
+        next(r for r in at.radio if r.label=='操作').set_value('このレースの後ろに追加').run()
+        at.text_input(key='candidate_name').set_value('弥生')
+        at.button(key='FormSubmitter:candidate_search-次走候補を検索').click().run()
+        self.assertGreater(len(at.session_state['candidate_ids']),0)
+        next(b for b in at.button if b.label=='この位置に追加').click().run()
+        names=[r['race_name'] for r in at.session_state['plan']['branches'][0]['races']]
+        self.assertEqual(names,[find('共同通信杯')['race_name'],find('弥生')['race_name'],find('皐月賞')['race_name'],find('東京優駿')['race_name']])
+        self.assertEqual(len(at.exception),0)
+
     def test_clear_removes_hidden_filters_and_results(self):
         at=AppTest.from_file(APP,default_timeout=20).run()
         at.text_input(key='filter_name').set_value('皐月賞')

@@ -12,7 +12,10 @@ rotation_chart = st.components.v2.component(
     js="""
     export default function({data, parentElement, setTriggerValue}) {
         const root = parentElement.querySelector('.rotation-chart-host');
+        const previousScroll = root.querySelector('.rotation-scroll')?.scrollLeft;
         root.innerHTML = data.html;
+        const scroller = root.querySelector('.rotation-scroll');
+        if (scroller && previousScroll !== undefined) scroller.scrollLeft = previousScroll;
         const click = (event) => {
             const button = event.target.closest('button[data-branch]');
             if (!button || !root.contains(button)) return;

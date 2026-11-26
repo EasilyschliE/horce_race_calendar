@@ -12,6 +12,19 @@ def luminance(h):
     return sum(a*b for a,b in zip(parts,[.2126,.7152,.0722]))
 
 class PresentationTests(unittest.TestCase):
+    def test_week_grid_includes_empty_weeks_and_groups_same_week(self):
+        import re
+        from datetime import date,timedelta
+        plan=new_plan(race(date='2027-03-07'))
+        plan=update_branch(plan,0,[race(date='2027-04-18'),race(date='2027-04-24',race_name='青葉賞'),race(date='2027-05-30',race_name='東京優駿')])
+        plan=update_branch(plan,1,[race(date='2027-04-24'),race(date='2027-04-25')])
+        html=render_rotation(plan)
+        weeks=re.findall(r'class="week-heading" data-week="([\d-]+)"',html)
+        expected=[(date(2027,3,1)+timedelta(weeks=i)).isoformat() for i in range(13)]
+        self.assertEqual(weeks,expected)
+        self.assertEqual(weeks.index('2027-04-19')-weeks.index('2027-04-12'),1)
+        self.assertIn('1列＝1週間',html)
+
     def test_prize_label_distinguishes_missing_and_amount(self):
         self.assertIn('1着本賞金 20,000万円',render_race_card(race(prize_1_yen=200000000)))
         self.assertIn('1着本賞金 未収録',render_race_card(race()))
