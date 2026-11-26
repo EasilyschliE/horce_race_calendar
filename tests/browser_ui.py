@@ -61,4 +61,3 @@ with sync_playwright() as p:
  assert not errors,errors
  print('direct edit, delete, undo, add, comparison, save state: OK; errors:',errors)
  b.close()
-
