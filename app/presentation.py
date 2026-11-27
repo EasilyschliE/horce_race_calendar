@@ -24,6 +24,9 @@ def race_style(race: dict) -> dict:
     key=grade if grade in PALETTE else race.get('race_kind','不明')
     bg,text=PALETTE.get(key,PALETTE['不明'])
     border=bg if key not in ['一般','不明'] else '#C3CDD5'
+    if race.get('surface')=='芝':
+        bg={'#FFFFFF':'#344B43','#EDF1F5':'#47515A'}.get(bg,bg)
+        return dict(bg=bg,text='#FFFFFF',name='#FFFFFF',border=border)
     if grade=='G1':
         name=canonical_name(race.get('race_name',''))
         if name in ['桜花賞','皐月賞','優駿牝馬','オークス','菊花賞','東京優駿','日本ダービー','東京優駿(日本ダービー)']:
@@ -65,7 +68,7 @@ def _connector(a,b):
     days=(date.fromisoformat(b['date'])-date.fromisoformat(a['date'])).days
     return f'<div class="race-connector"><span>{interval}<small>{days}日</small></span><i aria-hidden="true"></i></div>'
 
-def render_rotation(plan: dict, active=0, known_ids=None) -> str:
+def render_rotation(plan: dict, active=0, known_ids=None, view='縮小') -> str:
     def card(r,base=False):
         return render_race_card(r,base,known_ids is not None and r['race_id'] not in known_ids)
     def editable(r,branch,index):
@@ -85,7 +88,24 @@ def render_rotation(plan: dict, active=0, known_ids=None) -> str:
     if span>520:
         return '<div class="empty-state">週別図の表示範囲は10年以内です。「全案を一覧で比較」でレース順を確認できます。</div>'
     slots=[start+timedelta(weeks=i) for i in range(span)]
-    headers=''.join(f'<div class="week-heading" data-week="{w.isoformat()}">{w:%m/%d}–{w+timedelta(days=6):%m/%d}<small>{w.year}年</small></div>' for w in slots)
+    occupied={start}|{week(r) for branch in plan['branches'] for r in branch['races']}
+    columns=[]
+    index=0
+    while index<len(slots):
+        end=index+1
+        if slots[index] not in occupied and view!='全週表示':
+            while end<len(slots) and slots[end] not in occupied:
+                end+=1
+        count=end-index
+        if count>=3:
+            columns.append((slots[index],count))
+        else:
+            columns.extend((w,1) for w in slots[index:end])
+        index=end
+    width={'縮小':154,'標準':220,'拡大':285,'全週表示':220}[view]
+    tracks=' '.join('64px' if n>1 else f'{width}px' for w,n in columns)
+    minimum=90+sum((64 if n>1 else width)+12 for w,n in columns)
+    headers=''.join(f'<div class="week-heading" data-week="{w.isoformat()}">{w:%m/%d}–{w+timedelta(days=6):%m/%d}<small>{w.year}年</small></div>' if n==1 else f'<div class="week-gap">{n}週省略</div>' for w,n in columns)
     rows=''; overview=''
     for index,branch in enumerate(plan['branches']):
         previous=plan['base']; entries={}
@@ -93,21 +113,21 @@ def render_rotation(plan: dict, active=0, known_ids=None) -> str:
             w=week(r)
             entries.setdefault(w,[]).append(f'<div class="timeline-race" data-week="{w.isoformat()}">{_connector(previous,r)}{editable(r,index,race_index)}</div>')
             previous=r
-        cells=''.join(f'<div class="timeline-week" data-week="{w.isoformat()}">'+''.join(entries[w])+'</div>' if w in entries else f'<div class="timeline-empty" data-week="{w.isoformat()}"><span>—</span></div>' for w in slots)
+        cells=''.join(f'<div class="timeline-week" data-week="{w.isoformat()}">'+''.join(entries[w])+'</div>' if w in entries else f'<div class="timeline-empty" data-week="{w.isoformat()}"><span>—</span></div>' for w,n in columns)
         label=escape(branch['name']); selected=' is-active' if index==active else ''
         title=f'<div class="branch-title">{label}<small>'+('編集中' if index==active else f"{len(branch['races'])}走")+'</small>'+add_button(index)+'</div>'
         rows+=f'<section class="branch-row{selected}" style="--weeks:{max(1,len(slots))}">{title}{cells}</section>'
         mini=''.join(f'<span class="overview-race" style="--grade:{race_style(r)["bg"]}"><b>{date.fromisoformat(r["date"]):%m/%d}</b> {escape(display_name(r))}</span>' for r in branch['races']) or '<span class="overview-empty">次走なし</span>'
         overview+=f'<div class="overview-row{selected}"><strong>{label}</strong>{mini}</div>'
     desktop=(f'<div class="rotation-desktop"><div class="rotation-root"><div class="root-label">基準レース</div>{card(plan["base"],True)}</div>'
-        f'<div class="timeline" style="--weeks:{len(slots)}"><div class="timeline-axis" style="--weeks:{max(1,len(slots))}"><div class="axis-label">開催週</div>{headers}</div>{rows}</div></div>')
+        f'<div class="timeline" data-view="{view}" style="--tracks:{tracks};min-width:{minimum}px"><div class="timeline-axis" style="--weeks:{max(1,len(slots))}"><div class="axis-label">開催週</div>{headers}</div>{rows}</div></div>')
     branch=plan['branches'][active]; previous=plan['base']; chain=''
     for race_index,r in enumerate(branch['races']):
         chain+=_connector(previous,r)+editable(r,active,race_index); previous=r
     if not chain: chain='<div class="empty-branch">下の検索欄から次走を追加</div>'
     mobile=(f'<div class="rotation-mobile"><div class="branch-title">{escape(branch["name"])}<small>編集中</small></div>{card(plan["base"],True)}<div class="race-chain">{chain}</div>{add_button(active,True)}'
-        f'<details class="mobile-comparison"><summary>3案を比較</summary>{overview}</details></div>')
-    return '<div class="chart-caption">1列＝1週間（月〜日） · 空いている週も表示 · 横にスクロールできます</div>'+f'<div class="rotation-scroll" role="region" aria-label="ローテーション図" tabindex="0">{desktop}{mobile}</div>'
+        f'<details class="mobile-comparison"><summary>各案を比較</summary>{overview}</details></div>')
+    return '<div class="chart-caption">開催週は1列＝1週間（月〜日）</div>'+f'<div class="rotation-scroll" role="region" aria-label="ローテーション図" tabindex="0">{desktop}{mobile}</div>'
 
 
 def legend_html():

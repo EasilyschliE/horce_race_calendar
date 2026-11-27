@@ -5,3 +5,5 @@ tmp/
 .superpowers/
 output/screenshots/
 .pytest_cache/
+
+.local/

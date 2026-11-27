@@ -51,7 +51,7 @@ with sync_playwright() as p:
  expect(page.locator('.st-key-race_editor')).to_contain_text('プランC')
  expect(page.get_by_role('button',name='このレースを削除',exact=True)).to_have_count(0)
  page.set_viewport_size({'width':360,'height':800})
- page.locator('.rotation-mobile').get_by_text('3案を比較',exact=True).click()
+ page.locator('.rotation-mobile').get_by_text('各案を比較',exact=True).click()
  expect(page.locator('.overview-row')).to_have_count(3)
  page.locator('.rotation-mobile').screenshot(path=str(out/'comparison-mobile.png'))
  assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')

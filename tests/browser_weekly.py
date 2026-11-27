@@ -20,6 +20,7 @@ with sync_playwright() as p:
  page.get_by_text('保存した計画を読み込む',exact=True).click()
  page.locator('input[type=file]').set_input_files(str(out/'original.json'))
  page.get_by_role('button',name='読み込んで置き換える',exact=True).click()
+ page.locator('.st-key-grid_view').get_by_text('全週表示',exact=True).click()
  expect(page.locator('.week-heading')).to_have_count(21)
  headings=page.locator('.week-heading').evaluate_all('(els)=>els.map(e=>({week:e.dataset.week,x:e.getBoundingClientRect().x,width:e.getBoundingClientRect().width}))')
  stride=headings[1]['x']-headings[0]['x']

@@ -18,12 +18,34 @@ class PresentationTests(unittest.TestCase):
         plan=new_plan(race(date='2027-03-07'))
         plan=update_branch(plan,0,[race(date='2027-04-18'),race(date='2027-04-24',race_name='青葉賞'),race(date='2027-05-30',race_name='東京優駿')])
         plan=update_branch(plan,1,[race(date='2027-04-24'),race(date='2027-04-25')])
-        html=render_rotation(plan)
+        html=render_rotation(plan,view='全週表示')
         weeks=re.findall(r'class="week-heading" data-week="([\d-]+)"',html)
         expected=[(date(2027,3,1)+timedelta(weeks=i)).isoformat() for i in range(13)]
         self.assertEqual(weeks,expected)
         self.assertEqual(weeks.index('2027-04-19')-weeks.index('2027-04-12'),1)
         self.assertIn('1列＝1週間',html)
+
+    def test_default_compacts_only_long_empty_gaps_across_all_branches(self):
+        import re
+        plan=new_plan(race(date='2027-03-07'))
+        plan=update_branch(plan,0,[race(date='2027-04-18'),race(date='2027-05-30')])
+        plan=update_branch(plan,1,[race(date='2027-04-24')])
+        html=render_rotation(plan)
+        weeks=re.findall(r'class="week-heading" data-week="([\d-]+)"',html)
+        self.assertEqual(weeks,['2027-03-01','2027-04-12','2027-04-19','2027-05-24'])
+        self.assertIn('5週省略',html)
+        self.assertIn('4週省略',html)
+        self.assertIn('data-view="縮小"',html)
+        self.assertEqual(weeks.index('2027-04-19')-weeks.index('2027-04-12'),1)
+
+    def test_nearby_races_keep_empty_week_and_zoom_does_not_change_dates(self):
+        import re
+        plan=update_branch(new_plan(race(date='2027-04-18')),0,[race(date='2027-05-02')])
+        expected=['2027-04-12','2027-04-19','2027-04-26']
+        for view in ['縮小','標準','拡大']:
+            html=render_rotation(plan,view=view)
+            self.assertEqual(re.findall(r'class="week-heading" data-week="([\d-]+)"',html),expected)
+            self.assertNotIn('週省略',html)
 
     def test_prize_label_distinguishes_missing_and_amount(self):
         self.assertIn('1着本賞金 20,000万円',render_race_card(race(prize_1_yen=200000000)))
@@ -44,6 +66,7 @@ class PresentationTests(unittest.TestCase):
             for kind in ['特別','一般','不明']:
                 for female in ['', '牝馬限定']:
                     s=race_style(race(**{'class':grade,'race_kind':kind,'gender':female}))
+                    self.assertEqual((s['text'],s['name']),('#FFFFFF','#FFFFFF'))
                     for fg in [s['text'],s['name']]:
                         a,b=sorted([luminance(s['bg']),luminance(fg)])
                         self.assertGreaterEqual((b+.05)/(a+.05),4.5,(grade,kind,female,s))

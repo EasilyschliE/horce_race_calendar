@@ -206,11 +206,11 @@ class AppTests(unittest.TestCase):
         at=AppTest.from_file(APP,default_timeout=20).run()
         at.button(key='FormSubmitter:race_search-検索する').click().run()
         ids=at.session_state['result_ids'][:]
-        self.assertEqual(sum(b.label=='基準レースに設定' for b in at.button),20)
+        self.assertEqual(sum(b.label=='基準レースに設定' for b in at.button),8)
         at.button(key='result_page_next').click().run()
         self.assertEqual(at.session_state['result_page'],1)
         self.assertEqual(at.session_state['result_ids'],ids)
-        self.assertEqual(sum(b.label=='基準レースに設定' for b in at.button),20)
+        self.assertEqual(sum(b.label=='基準レースに設定' for b in at.button),8)
 
     def test_saved_plan_outside_dataset_year_still_opens(self):
         from app.rotation import new_plan

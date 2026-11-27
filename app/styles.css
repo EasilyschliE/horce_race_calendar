@@ -42,16 +42,16 @@ button:focus-visible,input:focus-visible,[tabindex="0"]:focus-visible,summary:fo
 .race-card h3{font-size:18px;color:var(--race-name);margin:5px 0 8px;line-height:1.4;overflow-wrap:anywhere;font-weight:700;padding:0;letter-spacing:-.025em}
 .race-bottom{display:flex;flex-wrap:wrap;gap:7px}
 .surface-label{display:inline-block;padding:2px 6px;font-size:12px;font-weight:650;line-height:1.5;border-radius:2px}
-.surface-label.turf{background:#e4f4e7;color:#18562d}.surface-label.dirt{background:#faecdd;color:#764313}.surface-label.mixed{background:#e6edf2;color:#304454}
+.surface-label.turf{background:#285C3C;color:#FFFFFF}.surface-label.dirt{background:#faecdd;color:#764313}.surface-label.mixed{background:#e6edf2;color:#304454}
 .race-conditions{font-size:12px;line-height:1.6;margin-top:5px}
 .missing-race{font-size:12px;background:#fff1cf;color:#694500;padding:4px;margin-top:6px}
 /* Plan controls */
 .plan-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:5px 0}
 .plan-heading h2{font-size:19px;line-height:1.5;margin:0;padding:0;overflow-wrap:anywhere;font-weight:700}
 .save-status{font-size:12px;color:#69501e;white-space:nowrap}
-.st-key-plan_toolbar{max-width:360px}
-.st-key-plan_toolbar [data-testid="stHorizontalBlock"]{flex-wrap:nowrap;gap:8px}
-.st-key-plan_toolbar [data-testid="stColumn"]{min-width:0!important;width:calc(50% - 4px)!important;flex:1 1 0!important}
+.st-key-plan_toolbar{max-width:620px}
+.st-key-plan_toolbar [data-testid="stHorizontalBlock"]{flex-wrap:wrap;gap:8px}
+.st-key-plan_toolbar [data-testid="stColumn"]{min-width:0!important;width:auto!important;flex:1 1 120px!important}
 .st-key-race_editor{background:#fff;border:1px solid var(--line);border-top:3px solid var(--green);border-radius:6px;padding:15px 18px}
 .st-key-race_editor [data-testid="stForm"]{border:0;padding:0;background:transparent}
 .editor-heading{display:flex;align-items:center;gap:10px;font-size:14px}.editor-heading span{font-size:12px;color:var(--muted)}
@@ -63,7 +63,7 @@ button:focus-visible,input:focus-visible,[tabindex="0"]:focus-visible,summary:fo
 .root-label{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:7px}
 .rotation-root::after{content:"";position:absolute;left:100%;width:22px;top:54%;border-top:1px solid #93a6ab}
 .timeline{border-left:1px solid #93a6ab;flex:1;min-width:calc(90px + var(--weeks)*232px);padding-left:12px}
-.timeline-axis,.branch-row{display:grid;grid-template-columns:90px repeat(var(--weeks),minmax(220px,1fr));gap:0 12px}
+.timeline-axis,.branch-row{display:grid;grid-template-columns:90px var(--tracks);gap:0 12px}
 .week-heading{font-size:13px;font-weight:700;padding:0 12px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
 .week-heading small{display:block;font-size:11px;color:var(--muted);font-weight:400;margin-top:2px}.axis-label{font-size:12px;color:var(--muted);padding-top:4px}
 .branch-row{padding:10px 0;align-items:stretch;border-bottom:1px solid #e7eded;position:relative}
@@ -132,3 +132,6 @@ button:focus-visible,input:focus-visible,[tabindex="0"]:focus-visible,summary:fo
 
 .timeline-week{display:flex;flex-direction:column;gap:10px;min-width:0}
 .timeline-week>.timeline-race{flex:1}
+
+.week-gap{align-self:center;text-align:center;color:var(--muted);font-size:12px;border-bottom:1px dashed var(--line)}
+@media(max-width:640px){.st-key-grid_view{display:none}}
