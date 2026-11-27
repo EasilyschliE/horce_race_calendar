@@ -9,6 +9,10 @@ import streamlit as st
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from app.race_data import load_races, input_paths, search_races, LOCATIONS, CLASSES
+from app import rotation
+# A hot deployment may retain the previous module while rerunning this entry point.
+if not hasattr(rotation,'week_distance'):
+    reload(rotation)
 from app.rotation import week_distance, freeze_names, display_branches, fork_plan, fork_name, next_root_name, new_plan, update_branch, validate_plan, import_plan, export_plan, interval_label
 from app import presentation
 # A running Streamlit session can rerun this script while its imported
