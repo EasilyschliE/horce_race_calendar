@@ -86,7 +86,7 @@ def render_rotation(plan: dict, active=0, known_ids=None, view='縮小') -> str:
     finish=max([start]+[week(r) for branch in plan['branches'] for r in branch['races']])
     span=(finish-start).days//7+1
     if span>520:
-        return '<div class="empty-state">週別図の表示範囲は10年以内です。「全案を一覧で比較」でレース順を確認できます。</div>'
+        return '<div class="empty-state">週別図の表示範囲は10年以内です。</div>'
     slots=[start+timedelta(weeks=i) for i in range(span)]
     occupied={start}|{week(r) for branch in plan['branches'] for r in branch['races']}
     columns=[]

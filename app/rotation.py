@@ -8,10 +8,13 @@ try:
 except ImportError:
     from race_data import race_id
 
-def interval_label(previous: str, following: str) -> str:
+def week_distance(previous: str, following: str) -> int:
     a,b=date.fromisoformat(previous),date.fromisoformat(following)
     if b<=a: raise ValueError('次走は前のレースより後の日付を選んでください。')
-    weeks=((b-timedelta(days=b.weekday()))-(a-timedelta(days=a.weekday()))).days//7
+    return ((b-timedelta(days=b.weekday()))-(a-timedelta(days=a.weekday()))).days//7
+
+def interval_label(previous: str, following: str) -> str:
+    weeks=week_distance(previous,following)
     return '同週' if weeks==0 else '連闘' if weeks==1 else f'中{weeks-1}週'
 
 def new_plan(base: dict) -> dict:
@@ -73,6 +76,10 @@ def validate_plan(plan: dict) -> dict:
             continue
         if not isinstance(note,dict) or any(type(note.get(k)) is not int or not 0<=note[k]<=30000 for k in ('x','y')):
             raise ValueError('メモの位置が不正です。')
+        if 'anchor' in note:
+            _text(note['anchor'],'メモの対象レース')
+            if any(type(note.get(k)) is not int or abs(note[k])>30000 for k in ('dx','dy')):
+                raise ValueError('メモの相対位置が不正です。')
         if 'width' in note and (type(note['width']) is not int or not 48<=note['width']<=4000):
             raise ValueError('メモ幅が不正です。')
         _text(note.get('text'),'メモ',2000)
@@ -96,6 +103,7 @@ def display_branches(branches):
         families.setdefault(key,[]).append(i)
     shown=[dict(b) for b in branches]
     family_order=list(families.values())
+    reserved={b['name'] for b in branches}
     for members in family_order:
         first=members[0]
         base=branches[first]['name']
@@ -110,7 +118,13 @@ def display_branches(branches):
                 if not automatic and 'parent' in branch:
                     parent_name=re.escape(branches[branch['parent']]['name'])
                     automatic=bool(re.fullmatch(parent_name+r'[′″][′″0-9]*',branch['name']))
-            if automatic: shown[i]['name']=numbered_name(base,number)
+            if automatic:
+                candidate=numbered_name(base,number)
+                while candidate in reserved and candidate!=branch['name']:
+                    number+=1
+                    candidate=numbered_name(base,number)
+                shown[i]['name']=candidate
+                reserved.add(candidate)
     return shown,[i for members in family_order for i in members]
 
 def numbered_name(base,number):

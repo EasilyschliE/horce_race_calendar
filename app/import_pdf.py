@@ -182,6 +182,7 @@ def main(argv=None):
     parser.add_argument('--input',required=True,type=Path)
     parser.add_argument('--output',type=Path,default=Path('data/generated'))
     parser.add_argument('--report',type=Path,default=Path('output/import'))
+    parser.add_argument('--dry-run',action='store_true',help='変更件数を確認し、月別CSVは更新しません。')
     args=parser.parse_args(argv)
     files=sorted(args.input.glob('*.pdf')) if args.input.is_dir() else [args.input]
     if not files: parser.error('PDFがありません。')
@@ -199,24 +200,39 @@ def main(argv=None):
         print('要確認事項があります。公開用CSVは更新しません。'); return 1
     args.output.mkdir(parents=True,exist_ok=True)
     data=pd.DataFrame(rows)
-    processed={p.name for p in files}
+    processed={(r['date'][:4],r['location'],r['source_file']) for r in rows}
+    removed=[]
+    affected_months=set(data.date.str[:7])
     # Updating one PDF must not erase the other meetings in the same month.
     old_paths=sorted(args.output.glob('race_data_*.csv'))
     preserved=[]
     for path in old_paths:
-        old=pd.read_csv(path,keep_default_na=False)
+        old=pd.read_csv(path,dtype=str,keep_default_na=False)
         if 'source_file' not in old:
             print(f'{path}: 出典列がないため安全に統合できません。別の出力先を指定してください。'); return 1
-        preserved.append(old.loc[~old.source_file.isin(processed)])
+        matched=[(day[:4],location,source) in processed for day,location,source in zip(old.date,old.location,old.source_file)]
+        mask=pd.Series(matched,index=old.index,dtype=bool)
+        removed.extend(old[mask].to_dict('records'))
+        affected_months.update(old.loc[mask,'date'].str[:7])
+        preserved.append(old.loc[~mask])
+    def keyed(records):
+        return {r['race_id']:{k:str(v) for k,v in r.items() if k not in ('source_text','source_bbox') and str(v)} for r in records}
+    previous,current=keyed(removed),keyed(rows)
+    changes=dict(added=len(current.keys()-previous.keys()),updated=sum(previous[k]!=current[k] for k in previous.keys() & current.keys()),deleted=len(previous.keys()-current.keys()))
     if preserved: data=pd.concat([data,*preserved],ignore_index=True).fillna('')
     duplicates=data[data.duplicated(['date','location','race_num'],keep=False)]
     if not duplicates.empty:
         issues.append(dict(error='異なる出典の競走が重複しています。',race_ids=list(duplicates.race_id)))
         (args.report/'report.json').write_text(json.dumps(dict(files=summary,total=len(rows),issues=issues),ensure_ascii=False,indent=2),encoding='utf-8')
         print('既存データと重複しています。公開用CSVは更新しません。'); return 1
+    data['race_num']=pd.to_numeric(data['race_num'])
     data=data.sort_values(['date','location','race_num'])
+    print(f"追加 {changes['added']}件 / 変更 {changes['updated']}件 / 削除 {changes['deleted']}件")
+    (args.report/'report.json').write_text(json.dumps(dict(files=summary,total=len(rows),issues=issues,changes=changes),ensure_ascii=False,indent=2),encoding='utf-8')
+    if args.dry_run: return 0
     pending=[]
-    for month,group in data.groupby(data.date.str[:7]):
+    for month in sorted(affected_months):
+        group=data[data.date.str.startswith(month)]
         target=args.output/f"race_data_{month.replace('-','_')}.csv"
         temp=target.with_suffix('.csv.tmp')
         group.drop(columns=['source_text','source_bbox'],errors='ignore').to_csv(temp,index=False,encoding='utf-8-sig')

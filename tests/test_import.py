@@ -57,6 +57,28 @@ class ImportTests(unittest.TestCase):
             self.assertEqual(len(loaded),144)
             self.assertEqual(set(loaded.source_file),{'other.pdf','chukyo1.pdf'})
 
+    def test_same_filename_in_other_year_and_emptied_month(self):
+        import json
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            args=['--input',str(SOURCE/'chukyo1.pdf'),'--output',temp,'--report',str(root/'report')]
+            for month in ('2026-03','2027-04'):
+                old=[dict(row,date=month+row['date'][7:],race_id=month.replace('-','')+row['race_id'][6:]) for row in self.rows]
+                pd.DataFrame(old).to_csv(root/f"race_data_{month.replace('-','_')}.csv",index=False)
+            prior=root/'race_data_2026_03.csv'
+            snapshot=prior.read_bytes()
+            stale=root/'race_data_2027_04.csv'
+            with patch('app.import_pdf.extract_program',return_value=(self.rows,[])):
+                self.assertEqual(main(args+['--dry-run']),0)
+                self.assertEqual(len(pd.read_csv(stale)),72)
+                self.assertEqual(main(args),0)
+                self.assertEqual(json.loads((root/'report/report.json').read_text('utf8'))['changes'],dict(added=72,updated=0,deleted=72))
+                self.assertEqual(main(args+['--dry-run']),0)
+                self.assertEqual(json.loads((root/'report/report.json').read_text('utf8'))['changes'],dict(added=0,updated=0,deleted=0))
+            self.assertEqual(prior.read_bytes(),snapshot)
+            self.assertTrue(pd.read_csv(stale).empty)
+
     def test_underlined_names_do_not_split_grade_gender_or_weight(self):
         fixtures={'nakayama1.pdf':[('京成杯','G3','','馬齢')],
                   'kyoto1.pdf':[('日経新春杯','G2','','ハンデ')],

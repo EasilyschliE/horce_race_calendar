@@ -2,6 +2,7 @@
 from html import escape
 import textwrap
 import json
+from itertools import groupby
 import unicodedata
 from app.presentation import race_style, display_name, prize_label
 from app.rotation import interval_label, display_branches
@@ -34,6 +35,7 @@ def board_svg(plan, active, known, subset=None):
     branches,order=display_branches(plan['branches'])
     notes=plan.get('board_notes',[])
     visible=[(i,branches[i]) for i in order if branches[i]['races'] and (not subset or i in subset)]
+    # Keep the plan selector order: an earlier race date does not move a later plan above A.
     visits={}
     edges={}
     races={}
@@ -62,14 +64,24 @@ def board_svg(plan, active, known, subset=None):
     height=190*max(1,len(visible))+22
     boxes=[]
     legacy_y=height
-    for note in notes:
+    base_y=62+max(0,len(visible)-1)*95
+    positions={plan['base']['race_id']:(18,base_y)}
+    for ident,owners in visits.items():
+        positions[ident]=(448+436*columns[ident],62+190*owners[0][0])
+    for index,note in enumerate(notes):
         if isinstance(note,str):
             box=dict(x=18,y=legacy_y,text=note)
         else:
             box=note
+            anchor=note.get('anchor')
+            if anchor in positions:
+                ax,ay=positions[anchor]
+                box=dict(note,x=max(0,ax+note['dx']),y=max(0,ay+note['dy']))
+            elif anchor and any(r['race_id']==anchor for b in branches for r in b['races']):
+                continue
         note_width,lines=note_layout(box)
         h=24+20*len(lines)
-        boxes.append((box,lines,h,note_width))
+        boxes.append((index,box,lines,h,note_width))
         if isinstance(note,str): legacy_y+=h+8
         width=max(width,box['x']+note_width+12)
         height=max(height,box['y']+h+12)
@@ -81,7 +93,7 @@ def board_svg(plan, active, known, subset=None):
         style=race_style(r)
         title=display_name(r)
         options=escape(json.dumps(choices,ensure_ascii=False),quote=True)
-        parts.append(f'<g data-options="{options}" role="button" tabindex="0" aria-label="{escape(title)}の次走を検索" data-branch="{branch}" data-index="{index}" style="cursor:pointer"><title>{escape(title)}の次走を検索</title>')
+        parts.append(f'<g data-race="{escape(r["race_id"])}" data-title="{escape(title)}" data-options="{options}" role="button" tabindex="0" aria-label="{escape(title)}の次走を検索" data-branch="{branch}" data-index="{index}" style="cursor:pointer"><title>{escape(title)}の次走を検索</title>')
         parts.append(f'<rect x="{x}" y="{y}" width="320" height="{h}" rx="7" fill="{style["bg"]}" stroke="{style["border"]}"/>')
         band={'芝':'#47b66d','ダート':'#b47a44'}.get(r['surface'],'#697d89')
         parts.append(f'<rect x="{x+1}" y="{y+5}" width="4" height="{h-10}" fill="{band}"/>')
@@ -95,42 +107,46 @@ def board_svg(plan, active, known, subset=None):
         parts.append('</g>')
     base_y=62+max(0,len(visible)-1)*95
     for (prev,ident),rows in edges.items():
-        start=338 if prev is None else 768+436*columns[prev]
-        end=448+436*columns[ident]
-        lane=125+95*(rows[0]+rows[-1])
-        sy=base_y+63 if prev is None else lane
-        prior=plan['base'] if prev is None else races[prev]
-        edge=prior['race_id']+'>'+ident
-        dash='stroke-dasharray="7 5"' if edge in plan.get('dashed_edges',[]) else ''
-        path=f'M {start} {sy} H {start+18} V {lane}'
-        if end-start>436:
-            gutter=lane-84
-            path+=f' V {gutter} H {end-90} V {lane}'
-        parts.append(f'<path d="{path} H {end-2}" fill="none" {dash} stroke="#657c80" stroke-width="2"/><path d="M{end-9} {lane-5} l8 5 -8 5" fill="#657c80"/>')
-        text(end-78,lane-9,interval_label(prior['date'],races[ident]['date']),13)
+        for _,entries in groupby(enumerate(rows),key=lambda entry:entry[1]-entry[0]):
+            rows=[row for _,row in entries]
+            start=338 if prev is None else 768+436*columns[prev]
+            end=448+436*columns[ident]
+            lane=125+95*(rows[0]+rows[-1])
+            sy=base_y+63 if prev is None else lane
+            prior=plan['base'] if prev is None else races[prev]
+            edge=prior['race_id']+'>'+ident
+            dash='stroke-dasharray="7 5"' if edge in plan.get('dashed_edges',[]) else ''
+            path=f'M {start} {sy} H {start+18} V {lane}'
+            if end-start>436:
+                gutter=lane-84
+                path+=f' V {gutter} H {end-90} V {lane}'
+            parts.append(f'<path d="{path} H {end-2}" fill="none" {dash} stroke="#657c80" stroke-width="2"/><path d="M{end-9} {lane-5} l8 5 -8 5" fill="#657c80"/>')
+            text(end-78,lane-9,interval_label(prior['date'],races[ident]['date']),13)
     for ident,owners in visits.items():
-        first,last=owners[0][0],owners[-1][0]
-        x,y=448+436*columns[ident],62+190*first
-        _,bi,idx=next((visit for visit in owners if visit[1]==active),owners[0])
-        labels=[branches[i]['name'] for _,i,_ in owners]
-        short='・'.join(labels) if len(labels)<=3 else f'{labels[0]}ほか{len(labels)-1}案'
-        owner_list=[(i,step,branches[i]['name']) for _,i,step in owners]
-        label_attrs=''
-        if len(labels)>3:
-            label_attrs=f' role="button" tabindex="0" aria-label="参照する案を表示" data-owner-list="{escape(json.dumps(owner_list,ensure_ascii=False))}" style="cursor:pointer"'
-        parts.append(f'<g{label_attrs}><title>'+escape('・'.join(labels))+'</title>')
-        text(x,y-8,short,14,'#176647',bi==active)
-        parts.append('</g>')
-        choices=[(i,step,branches[i]['name']) for _,i,step in owners] if len(owners)>1 and bi!=active else []
-        card(x,y,races[ident],bi,idx,126+190*(last-first),choices)
+        for _,entries in groupby(enumerate(owners),key=lambda entry:entry[1][0]-entry[0]):
+            owners=[visit for _,visit in entries]
+            first,last=owners[0][0],owners[-1][0]
+            x,y=448+436*columns[ident],62+190*first
+            _,bi,idx=next((visit for visit in owners if visit[1]==active),owners[0])
+            labels=[branches[i]['name'] for _,i,_ in owners]
+            short='・'.join(labels) if len(labels)<=3 else f'{labels[0]}ほか{len(labels)-1}案'
+            owner_list=[(i,step,branches[i]['name']) for _,i,step in owners]
+            label_attrs=''
+            if len(labels)>3:
+                label_attrs=f' role="button" tabindex="0" aria-label="参照する案を表示" data-owner-list="{escape(json.dumps(owner_list,ensure_ascii=False))}" style="cursor:pointer"'
+            parts.append(f'<g{label_attrs}><title>'+escape('・'.join(labels))+'</title>')
+            text(x,y-8,short,14,'#176647',bi==active)
+            parts.append('</g>')
+            choices=[(i,step,branches[i]['name']) for _,i,step in owners] if len(owners)>1 and bi!=active else []
+            card(x,y,races[ident],bi,idx,126+190*(last-first),choices)
     text(18,base_y-8,'基準レース',14,bold=True)
     card(18,base_y,plan['base'],active,-2)
-    for i,(box,lines,h,note_width) in enumerate(boxes):
+    for i,box,lines,h,note_width in boxes:
         x,y=box['x'],box['y']
-        parts.append(f'<g tabindex="0" role="button" aria-label="メモを編集" data-note="{i}" data-x="{x}" data-y="{y}" data-width="{note_width}" data-value="{escape(box["text"])}" transform="translate({x} {y})" style="touch-action:none;cursor:move"><rect width="{note_width}" height="{h}" rx="6" fill="#fff4bd" stroke="#b39745"/>')
+        parts.append(f'<g tabindex="0" role="button" aria-label="メモを編集" data-note="{i}" data-x="{x}" data-y="{y}" data-anchor="{escape(box.get("anchor",""))}" data-width="{note_width}" data-value="{escape(box["text"])}" transform="translate({x} {y})" style="touch-action:none;cursor:move"><rect width="{note_width}" height="{h}" rx="6" fill="#fff4bd" stroke="#b39745"/>')
         parts.append('<g font-family="monospace" xml:space="preserve">')
         for j,line in enumerate(lines): text(10,24+j*20,line)
-        parts.append(f'</g><rect data-resize="" x="{note_width-12}" y="0" width="12" height="{h}" fill="transparent" style="cursor:ew-resize"><title>ドラッグして幅を変更</title></rect>')
+        parts.append(f'</g><path class="note-grip" d="M{note_width-6} {h//2-6}v12" stroke="#816900" stroke-width="3"/><rect data-resize="" x="{note_width-12}" y="0" width="12" height="{h}" fill="transparent" style="cursor:ew-resize"><title>ドラッグして幅を変更</title></rect>')
         parts.append('</g>')
     parts.append('</svg>')
     return ''.join(parts)
@@ -139,6 +155,7 @@ board_component=st.components.v2.component('jra_race_board',html="""
 <div class="board-controls" style="display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin:6px 0">
  <button type="button" class="note-tool" aria-pressed="false">メモを配置</button>
  <label>倍率 <input class="board-zoom" type="range" min="25" max="200" step="5"><output></output></label>
+ <label><input type="checkbox" class="board-auto-height"> 高さを自動調整</label>
  <label>表示の高さ <input class="board-height" type="range" min="160" max="1200" step="10"><output></output></label>
  <button type="button" class="board-reset">表示を戻す</button>
 </div><div class="race-board"></div>""",isolate_styles=False,js="""
@@ -148,22 +165,39 @@ export default function({data,parentElement,setTriggerValue}){
  root.innerHTML=data.svg;
  const svg=root.querySelector('svg'),box=svg.viewBox.baseVal;
  const zoom=parentElement.querySelector('.board-zoom'),height=parentElement.querySelector('.board-height');
- const defaultHeight=Math.max(160,Math.min(520,Math.round(box.height/10)*10));
+ const automatic=parentElement.querySelector('.board-auto-height');
+ const savedHeight=sessionStorage.getItem('jra.board.manualHeight');
+ automatic.checked=savedHeight===null;
  zoom.value=sessionStorage.getItem('jra.board.zoom')||100;
- height.value=sessionStorage.getItem('jra.board.height')||defaultHeight;
+ if(savedHeight!==null)height.value=savedHeight;
  function resize(){
    const scale=Number(zoom.value)/100;
    svg.style.cssText='display:block;max-width:none;width:'+box.width*scale+'px;height:'+box.height*scale+'px';
+   if(automatic.checked){
+     const viewport=window.visualViewport?.height||window.innerHeight;
+     const cap=Math.min(1000,Math.floor(viewport*0.75/10)*10);
+     height.value=Math.max(160,Math.min(cap,Math.ceil((box.height*scale+18)/10)*10));
+   }
    root.style.height=height.value+'px';
    zoom.nextElementSibling.value=zoom.value+'%';height.nextElementSibling.value=height.value+'px';
  }
  zoom.oninput=()=>{sessionStorage.setItem('jra.board.zoom',zoom.value);resize()};
- height.oninput=()=>{sessionStorage.setItem('jra.board.height',height.value);resize()};
+ function saveMode(){
+   if(automatic.checked)sessionStorage.removeItem('jra.board.manualHeight');
+   else sessionStorage.setItem('jra.board.manualHeight',height.value);
+   resize()
+ }
+ automatic.onchange=saveMode;
+ height.oninput=()=>{automatic.checked=false;saveMode()};
+ window.addEventListener('resize',resize);
+ window.visualViewport?.addEventListener('resize',resize);
  parentElement.querySelector('.board-reset').onclick=()=>{
-   sessionStorage.removeItem('jra.board.zoom');sessionStorage.removeItem('jra.board.height');
-   zoom.value=100;height.value=defaultHeight;resize();root.scrollTo(0,0)
+   sessionStorage.removeItem('jra.board.zoom');sessionStorage.removeItem('jra.board.manualHeight');
+   zoom.value=100;automatic.checked=true;resize();root.scrollTo(0,0)
  };
  resize();root.scrollTo(left,top);
+ if(data.focus){const node=svg.querySelector('[data-race="'+CSS.escape(data.focus)+'"]');node?.scrollIntoView({block:'nearest',inline:'nearest'})}
+
  let timer, sx, sy, fired=false;
  function selectRace(branch,index){setTriggerValue('pick',{branch,index,after:true});document.querySelector('.st-key-race_editor')?.scrollIntoView({block:'start'});}
  function pick(card){
@@ -186,15 +220,26 @@ export default function({data,parentElement,setTriggerValue}){
  let drag=null;
  const point=e=>{const svg=root.querySelector('svg');return new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse())};
  const bounded=v=>Math.min(30000,Math.max(0,Math.round(v)));
- function emit(index,x,y,text,remove=false,width){setTriggerValue('note',{index,x:bounded(x),y:bounded(y),text,remove,width,revision:data.revision})}
+ function emit(index,x,y,text,remove=false,width,anchor){
+   const old=svg.querySelector('[data-note="'+index+'"]');
+   anchor=anchor??old?.dataset.anchor??'';
+   const card=anchor&&svg.querySelector('[data-race="'+CSS.escape(anchor)+'"] rect');
+   const dx=card?bounded(x)-Number(card.getAttribute('x')):0,dy=card?bounded(y)-Number(card.getAttribute('y')):0;
+   setTriggerValue('note',{index,x:bounded(x),y:bounded(y),text,remove,width,anchor:card?anchor:'',dx,dy,revision:data.revision})
+ }
  function edit(index,x,y,value,cx,cy,width){
    const dlg=document.createElement('dialog'), input=document.createElement('textarea');
    dlg.style.cssText='position:fixed;margin:0;padding:12px;border:1px solid #a99348;border-radius:6px;background:#fff4bd;width:min(280px,90vw);box-sizing:border-box';
    if(width)dlg.style.width=Math.min(innerWidth-12,Math.max(120,width*Number(zoom.value)/100))+'px';
    dlg.style.left=Math.max(0,Math.min(cx,innerWidth-285))+'px';dlg.style.top=Math.max(0,Math.min(cy,innerHeight-170))+'px';
    input.value=value;input.maxLength=2000;input.rows=3;input.setAttribute('aria-label','メモ本文');input.style.width='100%';dlg.append(input);
+   const select=document.createElement('select');select.setAttribute('aria-label','メモの固定先');
+   select.add(new Option('自由配置',''));
+   for(const card of new Map(Array.from(svg.querySelectorAll('[data-race]'),el=>[el.dataset.race,el])).values())select.add(new Option(card.dataset.title+' に固定',card.dataset.race));
+   select.value=svg.querySelector('[data-note="'+index+'"]')?.dataset.anchor||'';
+   dlg.append(select);
    function button(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=fn;dlg.append(b)}
-   button('保存',()=>{if(input.value.trim()){emit(index,x,y,input.value,false,width);dlg.close()}});
+   button('保存',()=>{if(input.value.trim()){emit(index,x,y,input.value,false,width,select.value);dlg.close()}});
    button('キャンセル',()=>dlg.close());if(index>=0)button('削除',()=>{emit(index,x,y,value,true);dlg.close()});
    dlg.onclose=()=>dlg.remove();root.append(dlg);dlg.showModal();input.focus();
  }
@@ -208,7 +253,7 @@ export default function({data,parentElement,setTriggerValue}){
  function cleanup(){
    if(drag?.n){
      drag.n.setAttribute('transform','translate('+drag.x+' '+drag.y+')');
-     drag.n.firstElementChild.setAttribute('width',drag.n.dataset.width)
+     if(drag.original)drag.n.innerHTML=drag.original
    }
    outline?.remove();outline=null;drag=null;clearTimeout(timer)
  }
@@ -224,6 +269,7 @@ export default function({data,parentElement,setTriggerValue}){
    fired=false;blocked=false;sx=e.clientX;sy=e.clientY;
    const n=e.target.closest('[data-note]'),p=point(e);
    drag={n,p,x:n?+n.dataset.x:p.x,y:n?+n.dataset.y:p.y,kind:n?(e.target.closest('[data-resize]')?'width':'move'):placing?'draw':'pan',left:root.scrollLeft,top:root.scrollTop};
+   if(drag.kind==='width')drag.original=n.innerHTML;
    const c=e.target.closest('[data-index]');if(c&&!placing)timer=setTimeout(()=>{fired=true;pick(c)},500)
  };
  root.onpointermove=e=>{
@@ -245,7 +291,18 @@ export default function({data,parentElement,setTriggerValue}){
    }
    if(drag.kind==='width'){
      drag.width=noteWidth(+drag.n.dataset.width+p.x-drag.p.x);
-     drag.n.firstElementChild.setAttribute('width',drag.width)
+     const n=drag.n,w=drag.width,g=n.querySelector('g'),lines=[];
+     const measure=document.createElement('canvas').getContext('2d');measure.font='14px monospace';
+     for(const paragraph of n.dataset.value.split('\\n')){
+       let line='';
+       for(const ch of paragraph){if(line&&measure.measureText(line+ch).width>w-20){lines.push(line);line=''}line+=ch}
+       lines.push(line)
+     }
+     g.replaceChildren();lines.forEach((line,i)=>{const t=document.createElementNS(svg.namespaceURI,'text');t.setAttribute('x',10);t.setAttribute('y',24+i*20);t.textContent=line;g.append(t)});
+     const h=24+20*lines.length;
+     n.firstElementChild.setAttribute('width',w);n.firstElementChild.setAttribute('height',h);
+     n.querySelector('[data-resize]').setAttribute('x',w-12);n.querySelector('[data-resize]').setAttribute('height',h);
+     n.querySelector('.note-grip').setAttribute('d','M'+(w-6)+' '+(h/2-6)+'v12')
    }
    if(drag.kind==='draw'){
      drag.dx=bounded(Math.min(drag.x,p.x));drag.width=noteWidth(Math.abs(p.x-drag.x));
@@ -272,6 +329,6 @@ export default function({data,parentElement,setTriggerValue}){
  root.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){const n=e.target.closest('[data-note]'),c=e.target.closest('[data-index],[data-owner-list]');
  if(n){e.preventDefault();const rect=n.getBoundingClientRect();edit(+n.dataset.note,+n.dataset.x,+n.dataset.y,n.dataset.value,rect.left,rect.top,+n.dataset.width)}
  else if(c){e.preventDefault();pick(c)}}};
- return ()=>clearTimeout(timer);
+ return ()=>{clearTimeout(timer);window.removeEventListener('resize',resize);window.visualViewport?.removeEventListener('resize',resize)};
 }
 """)

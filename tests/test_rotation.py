@@ -53,3 +53,39 @@ class RotationTests(unittest.TestCase):
         damaged=json.loads(raw)
         damaged['branches'][0]['races']=['missing']
         with self.assertRaises(ValueError): import_plan(json.dumps(damaged).encode())
+
+    def test_shared_first_race_reserves_existing_sibling_number(self):
+        from app.rotation import freeze_names
+        p=new_plan(race('2027-01-05'))
+        first=race('2027-03-07')
+        for branch in (0,2,1):
+            p=update_branch(p,branch,[first])
+            freeze_names(p)
+        self.assertEqual([b['name'] for b in p['branches']],['プランA','プランA-3','プランA-2'])
+
+    def test_nonadjacent_finish_does_not_cover_middle_route(self):
+        from xml.etree import ElementTree as ET
+        from app.board import board_svg
+        p=new_plan(race('2027-01-01'))
+        goal=race('2027-05-30')
+        for i,day in enumerate(('2027-03-01','2027-03-02','2027-03-03')):
+            p=update_branch(p,i,[race(day)]+([goal] if i!=1 else []))
+        root=ET.fromstring(board_svg(p,0,set()))
+        cards=root.findall(f'.//{{*}}g[@data-race="{goal["race_id"]}"]')
+        self.assertEqual([g.find('{*}rect').get('height') for g in cards],['126','126'])
+
+    def test_later_plan_with_earlier_opener_merges_at_shared_trial(self):
+        from xml.etree import ElementTree as ET
+        from app.board import board_svg
+        from app.rotation import fork_plan
+        base,early,trial,classic,aoba,goal=[race(day) for day in
+            ('2027-01-05','2027-02-20','2027-03-07','2027-04-18','2027-04-24','2027-05-30')]
+        plan=update_branch(new_plan(base),0,[trial,classic,goal])
+        plan=fork_plan(plan,0,1,aoba,rejoin=2)
+        plan=update_branch(plan,1,[early,aoba,goal])
+        root=ET.fromstring(board_svg(plan,1,set()))
+        def rects(r):
+            return root.findall(f'.//{{*}}g[@data-race="{r["race_id"]}"]/{{*}}rect[1]')
+        self.assertEqual([r.get('height') for r in rects(aoba)],['316'])
+        self.assertLess(int(rects(classic)[0].get('y')),int(rects(aoba)[0].get('y')))
+        self.assertEqual(rects(goal)[0].get('height'),'506')
